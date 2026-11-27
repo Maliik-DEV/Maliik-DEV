@@ -1,4 +1,4 @@
-# Hi, I'm Silas Clavi! 👋 | Full-Stack Web Developer
+# Hi, I'm MALIIK! 👋 | Full-Stack Web Developer
 
 ### 🚀 Engineering Solutions for Real-World Problems
 I am a versatile full-stack web developer driven by impact. I don't confine myself to a single niche or framework—I specialize in building whatever software is needed to solve pressing problems in the community. From cloud-powered automation pipelines to custom data-driven systems, I transform concepts into reliable, functional digital solutions.
