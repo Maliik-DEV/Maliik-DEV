@@ -4725,7 +4725,7 @@ def extract_wikiquote_quote(extract):
             'the quotation', 'another translation', 'repeated throughout',
         )):
             continue
-        return line.strip('""" ')
+        return line.strip('“”" ')
     return None
 
 
@@ -5462,6 +5462,7 @@ register_admin_site(
         'get_admin_emails': get_admin_emails, 'CO_ADMIN_EMAILS': CO_ADMIN_EMAILS,
         'default_display_name': default_display_name,
         'call_groq': call_groq,
+        'limiter': limiter,
     },
 )
 

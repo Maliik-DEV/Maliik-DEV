@@ -31,6 +31,10 @@ def register_admin_site(app, db, models, helpers):
     CO_ADMIN_EMAILS = helpers['CO_ADMIN_EMAILS']
     default_display_name = helpers['default_display_name']
     call_groq = helpers.get('call_groq')
+    limiter = helpers.get('limiter')
+
+    def _limit(rule):
+        return limiter.limit(rule) if limiter else (lambda f: f)
 
     def name_of(user):
         return user.display_name or default_display_name(user.email)
@@ -109,6 +113,7 @@ def register_admin_site(app, db, models, helpers):
 
     @app.route('/api/admin/brainstorm', methods=['POST'])
     @login_required
+    @_limit("20 per minute")
     def admin_brainstorm():
         if not (is_full_admin(current_user) or is_co_admin(current_user)):
             return jsonify({'error': 'Admin access required.'}), 403
