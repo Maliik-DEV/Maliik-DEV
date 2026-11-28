@@ -331,8 +331,28 @@
   .flash-success { background: rgba(127, 214, 196, 0.14); border: 1px solid rgba(127, 214, 196, 0.35); color: #9fe3d2; }
   .flash-warning { background: rgba(240, 194, 74, 0.14); border: 1px solid rgba(240, 194, 74, 0.35); color: #F0C24A; }
   .flash-dismiss { background: none; border: none; font-size: 16px; cursor: pointer; color: inherit; opacity: 0.6; }
-  .signup-kind { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
-  .signup-kind label { display: flex; align-items: center; gap: 8px; padding: 12px; border: 1px solid var(--glass-line); border-radius: 9px; cursor: pointer; font-size: 13px; }
+  .signup-kind { display: grid; grid-template-columns: 1fr; gap: 10px; margin-bottom: 18px; }
+  .kind-card { position: relative; display: flex; align-items: center; gap: 14px; padding: 13px 14px; border: 1px solid var(--glass-line); border-radius: 12px; cursor: pointer; text-align: left; background: rgba(255,255,255,0.04); transition: border-color .18s, background .18s, transform .18s; }
+  .kind-card:hover { border-color: rgba(240,194,74,.55); transform: translateY(-1px); }
+  .kind-card input { position: absolute; opacity: 0; pointer-events: none; }
+  .kind-card .k-ico { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 11px; background: rgba(240,194,74,.14); color: #F0C24A; }
+  .kind-card .k-ico svg { width: 21px; height: 21px; }
+  .kind-card b { display: block; font-size: 14.5px; color: var(--ink); }
+  .kind-card small { display: block; margin-top: 1px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+  .kind-card .k-tick { margin-left: auto; width: 20px; height: 20px; flex: none; border: 2px solid var(--glass-line); border-radius: 50%; display: grid; place-items: center; }
+  .kind-card:has(input:checked) { border-color: #F0C24A; background: rgba(240,194,74,.1); box-shadow: 0 0 0 1px rgba(240,194,74,.35); }
+  .kind-card:has(input:checked) .k-tick { border-color: #F0C24A; background: #F0C24A; }
+  .kind-card:has(input:checked) .k-tick::after { content: ''; width: 6px; height: 10px; margin-top: -2px; border: solid #1b2420; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .kind-card:has(input:focus-visible) { outline: 3px solid rgba(240,194,74,.6); outline-offset: 2px; }
+  .school-results { display: grid; gap: 8px; margin: 0 0 14px; max-height: 232px; overflow-y: auto; }
+  .school-result { display: flex; flex-direction: column; gap: 1px; width: 100%; padding: 11px 14px; border: 1px solid var(--glass-line); border-radius: 10px; background: rgba(255,255,255,0.05); color: var(--ink); text-align: left; font: inherit; cursor: pointer; transition: border-color .15s, background .15s; }
+  .school-result:hover, .school-result:focus-visible { border-color: #F0C24A; background: rgba(240,194,74,.1); outline: none; }
+  .school-result b { font-size: 14px; } .school-result span { color: var(--muted); font-size: 12px; }
+  .school-empty { padding: 10px 2px; color: var(--muted); font-size: 12.5px; line-height: 1.5; text-align: left; }
+  .school-picked { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; padding: 12px 14px; border: 1px solid #F0C24A; border-radius: 10px; background: rgba(240,194,74,.1); text-align: left; font-size: 14px; }
+  .school-picked[hidden], .school-results[hidden], .school-field[hidden], #joinSchoolFields[hidden] { display: none; }
+  .school-picked small { display: block; color: var(--muted); font-size: 12px; }
+  .school-picked button { border: 0; background: none; color: #F0C24A; font: inherit; font-weight: 600; font-size: 12.5px; cursor: pointer; text-decoration: underline; }
   .school-field { margin: 0 0 14px; text-align: left; }
   .school-field label { display: block; margin: 0 0 6px; color: var(--muted); font-size: 12px; }
   .school-field input, .school-field select { width: 100%; padding: 12px 14px; border: 1px solid var(--glass-line); border-radius: 8px; background: rgba(255,255,255,0.06); color: var(--ink); font: inherit; }
@@ -405,9 +425,38 @@
       <form method="POST" action="/signup" id="signupForm" enctype="multipart/form-data">
         <input type="hidden" name="ref" value="{{ ref_code or '' }}">
         <input type="hidden" name="track" id="signupTrackInput" value="{{ student_track or '' }}">
-        <div class="signup-kind" role="group" aria-label="Registration type">
-          <label><input type="radio" name="account_type" value="individual" checked> Individual</label>
-          <label><input type="radio" name="account_type" value="school"> School</label>
+        <div class="signup-kind" role="group" aria-label="How will you use Mentis?">
+          <label class="kind-card">
+            <input type="radio" name="account_type" value="individual" checked>
+            <span class="k-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
+            <span><b>Individual</b><small>Learn on your own, at your own pace, with your grade-level community.</small></span>
+            <span class="k-tick"></span>
+          </label>
+          <label class="kind-card">
+            <input type="radio" name="account_type" value="join_school">
+            <span class="k-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V9l9-6 9 6v12M9 21v-6h6v6"/></svg></span>
+            <span><b>Join a school</b><small>Find your school on Mentis and send a join request to its admin.</small></span>
+            <span class="k-tick"></span>
+          </label>
+          <label class="kind-card">
+            <input type="radio" name="account_type" value="school">
+            <span class="k-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5z"/><path d="M6 10.5V16c0 1.4 2.7 3 6 3s6-1.6 6-3v-5.5M22 8v6"/></svg></span>
+            <span><b>Register a school</b><small>Principals: register your school for approval and run it on Mentis.</small></span>
+            <span class="k-tick"></span>
+          </label>
+        </div>
+        <div id="joinSchoolFields" hidden>
+          <p class="school-note">Search for your school. If it is on Mentis, your request goes to the school admin. You can start learning right away while you wait for approval.</p>
+          <div class="school-field">
+            <label for="schoolSearch">Your school's name</label>
+            <input type="search" id="schoolSearch" placeholder="Start typing, e.g. Kamau Academy" autocomplete="off">
+          </div>
+          <div class="school-results" id="schoolResults" aria-live="polite"></div>
+          <div class="school-picked" id="schoolPicked" hidden>
+            <span><b id="schoolPickedName"></b><small id="schoolPickedMeta"></small></span>
+            <button type="button" id="schoolChange">Change</button>
+          </div>
+          <input type="hidden" name="join_school_id" id="joinSchoolId" value="">
         </div>
         <div id="schoolRegistrationFields" hidden>
           <p class="school-note">School registrations are reviewed by the Mentis team before the school account is activated.</p>
@@ -472,39 +521,100 @@
           var signupForm = document.getElementById('signupForm');
           var schoolFields = document.getElementById('schoolRegistrationFields');
           var schoolInputs = schoolFields.querySelectorAll('input, select');
+          var joinFields = document.getElementById('joinSchoolFields');
           var signupHeading = document.getElementById('signupHeading');
           var signupSub = document.getElementById('signupSub');
+          var trialCopy = {{ 'true' if payments_enabled else 'false' }};
           var savedTrack = localStorage.getItem('clavi_student_type');
           if (savedTrack === 'campus' || savedTrack === 'highschool') {
             document.getElementById('signupTrackInput').value = savedTrack;
             if (savedTrack === 'campus') {
               signupHeading.textContent = 'Start Acing Your Units';
-              signupSub.textContent = 'Create an account to start your free 24-hour trial — built for campus units, not just KCSE.';
+              signupSub.textContent = trialCopy
+                ? 'Create an account to start your free 24-hour trial \u2014 built for campus units, not just KCSE.'
+                : 'Create an account and start learning \u2014 built for campus units, not just KCSE.';
             }
             var loginLink = document.getElementById('signupToLoginLink');
             if (loginLink) loginLink.href = '/login?type=' + savedTrack;
           }
           var individualHeading = signupHeading.textContent;
           var individualSub = signupSub.textContent;
+          var copy = {
+            individual: [individualHeading, individualSub],
+            join_school: ['Join your school', 'Find your school, then create your account. Your school admin will review your request.'],
+            school: ['Register Your School', 'Submit your school details for Mentis admin review.']
+          };
+          function chosenKind() { return signupForm.querySelector('input[name="account_type"]:checked').value; }
           function updateRegistrationType() {
-            var isSchool = signupForm.querySelector('input[name="account_type"]:checked').value === 'school';
-            schoolFields.hidden = !isSchool;
+            var kind = chosenKind();
+            schoolFields.hidden = kind !== 'school';
+            joinFields.hidden = kind !== 'join_school';
             schoolInputs.forEach(function (input) {
-              input.required = isSchool && input.id !== 'schoolAddress' && input.id !== 'schoolRegistrationNumber';
+              input.required = kind === 'school' && input.id !== 'schoolAddress' && input.id !== 'schoolRegistrationNumber';
             });
-            signupHeading.textContent = isSchool ? 'Register Your School' : individualHeading;
-            signupSub.textContent = isSchool
-              ? 'Submit your school details for Mentis admin review.'
-              : individualSub;
+            signupHeading.textContent = copy[kind][0];
+            signupSub.textContent = copy[kind][1];
           }
           signupForm.querySelectorAll('input[name="account_type"]').forEach(function (input) {
             input.addEventListener('change', updateRegistrationType);
           });
-          if (new URLSearchParams(window.location.search).get('kind') === 'school') {
-            var schoolRadio = signupForm.querySelector('input[name="account_type"][value="school"]');
-            if (schoolRadio) schoolRadio.checked = true;
+          var kindParam = new URLSearchParams(window.location.search).get('kind');
+          var wanted = kindParam === 'school' ? 'school' : (kindParam === 'join' ? 'join_school' : '');
+          if (wanted) {
+            var radio = signupForm.querySelector('input[name="account_type"][value="' + wanted + '"]');
+            if (radio) radio.checked = true;
           }
           updateRegistrationType();
+
+          /* ---- school search for "Join a school" ---- */
+          var searchBox = document.getElementById('schoolSearch');
+          var results = document.getElementById('schoolResults');
+          var picked = document.getElementById('schoolPicked');
+          var pickedId = document.getElementById('joinSchoolId');
+          var timer = null, seq = 0;
+          function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+          function showMessage(text) { results.innerHTML = ''; results.appendChild(el('div', 'school-empty', text)); }
+          function pick(school) {
+            pickedId.value = school.id;
+            document.getElementById('schoolPickedName').textContent = school.name;
+            document.getElementById('schoolPickedMeta').textContent = [school.town, school.county].filter(Boolean).join(', ');
+            picked.hidden = false; results.innerHTML = ''; results.hidden = true;
+            searchBox.closest('.school-field').hidden = true;
+          }
+          document.getElementById('schoolChange').addEventListener('click', function () {
+            pickedId.value = ''; picked.hidden = true; results.hidden = false;
+            var field = searchBox.closest('.school-field'); field.hidden = false; searchBox.focus();
+            run();
+          });
+          function run() {
+            var q = searchBox.value.trim();
+            if (q.length < 2) { showMessage('Type at least 2 letters of your school\u2019s name.'); return; }
+            var mine = ++seq;
+            fetch('/api/public/schools?q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json' } })
+              .then(function (r) { return r.ok ? r.json() : { schools: [] }; })
+              .then(function (d) {
+                if (mine !== seq) return;
+                results.innerHTML = '';
+                if (!d.schools.length) { showMessage('No registered school matches that. Ask your principal to register it, or continue as an individual for now.'); return; }
+                d.schools.forEach(function (sc) {
+                  var b = el('button', 'school-result'); b.type = 'button';
+                  b.appendChild(el('b', '', sc.name));
+                  b.appendChild(el('span', '', [sc.town, sc.county].filter(Boolean).join(', ')));
+                  b.addEventListener('click', function () { pick(sc); });
+                  results.appendChild(b);
+                });
+              })
+              .catch(function () { if (mine === seq) showMessage('Could not search right now. Check your connection.'); });
+          }
+          searchBox.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 250); });
+          showMessage('Type at least 2 letters of your school\u2019s name.');
+          signupForm.addEventListener('submit', function (e) {
+            if (chosenKind() === 'join_school' && !pickedId.value) {
+              e.preventDefault();
+              showMessage('Pick your school from the list first.');
+              searchBox.focus();
+            }
+          });
         } catch (e) {}
       </script>
 

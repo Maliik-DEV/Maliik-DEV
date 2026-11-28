@@ -296,6 +296,10 @@ def register_admin_site(app, db, models, helpers):
         week_ago = now - timedelta(days=7)
         staff = staff_ids()
         schools = {s.id: s.name for s in School.query.filter_by(status='approved').all()}
+        school_of = {}
+        if SchoolMembership:
+            for m in SchoolMembership.query.filter_by(status='approved').all():
+                school_of[m.user_id] = schools.get(m.school_id, '')
         users = User.query.order_by(User.created_at.desc().nullslast()).all()
         rows, paid, new_count, trial, expired = [], 0, 0, 0, 0
         for u in users:
@@ -316,7 +320,7 @@ def register_admin_site(app, db, models, helpers):
             track = {'campus': 'Campus', 'highschool': 'School'}.get((u.student_track or '').lower(), '')
             rows.append({
                 'name': name_of(u), 'email': u.email, 'level': level, 'track': track,
-                'school': schools.get(u.school_id, ''), 'status': status, 'tone': tone,
+                'school': school_of.get(u.id) or schools.get(u.school_id, ''), 'status': status, 'tone': tone,
                 'joined': u.created_at.strftime('%d %b %Y') if u.created_at else '-',
                 'until': u.expiry_date.strftime('%d %b %Y') if u.expiry_date else '-',
             })
