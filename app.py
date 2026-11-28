@@ -120,6 +120,16 @@ def inject_csrf_token():
     return {'csrf_token': csrf_token}
 
 
+# Payments are paused while the platform is being updated. Set PAYMENTS_ENABLED=1
+# in the environment to bring the trial limit, Upgrade button and M-Pesa page back.
+PAYMENTS_ENABLED = os.environ.get('PAYMENTS_ENABLED', '0').strip().lower() in ('1', 'true', 'yes', 'on')
+
+
+@app.context_processor
+def inject_payments_flag():
+    return {'payments_enabled': PAYMENTS_ENABLED}
+
+
 _database_url = os.environ.get('DATABASE_URL', 'sqlite:///clavi.db')
 if _database_url.startswith('postgres://'):
     _database_url = _database_url.replace('postgres://', 'postgresql://', 1)
@@ -1062,6 +1072,27 @@ def build_system_prompt(subject, level, grade_form=None):
         DIAGRAM_INSTRUCTIONS
     )
 
+@app.route('/api/public/schools')
+@limiter.limit("40 per minute")
+def api_public_school_search():
+    """Approved schools only; used by the 'Join a school' option on the signup page."""
+    q = (request.args.get('q') or '').strip()[:60]
+    if len(q) < 2:
+        return jsonify({'schools': []})
+    like = '%' + q.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
+    rows = (
+        School.query
+        .filter(
+            School.status == 'approved',
+            or_(School.name.ilike(like, escape='\\'), School.county.ilike(like, escape='\\'), School.town.ilike(like, escape='\\')),
+        )
+        .order_by(func.lower(School.name)).limit(8).all()
+    )
+    return jsonify({'schools': [
+        {'id': r.id, 'name': r.name, 'county': r.county, 'town': r.town or ''} for r in rows
+    ]})
+
+
 @app.route('/signup', methods=['GET', 'POST'])
 def signup():
     if request.method == 'POST':
@@ -1077,8 +1108,8 @@ def signup():
         if student_track not in ('campus', 'highschool'):
             student_track = None
 
-        if account_type not in ('individual', 'school'):
-            flash('Choose whether you are registering as an individual or a school.', 'danger')
+        if account_type not in ('individual', 'join_school', 'school'):
+            flash('Choose whether you are joining as an individual, joining a school, or registering a school.', 'danger')
             return redirect(url_for('signup'))
         if not email or not password:
             flash('Email and password are required.', 'danger')
@@ -1092,6 +1123,18 @@ def signup():
         if find_user_by_email(email):
             flash('An account already exists for this email. Log in or use Forgot password.', 'danger')
             return redirect(url_for('signup'))
+
+        join_school = None
+        if account_type == 'join_school':
+            try:
+                join_school_id = int(request.form.get('join_school_id') or 0)
+            except ValueError:
+                join_school_id = 0
+            join_school = School.query.filter_by(id=join_school_id, status='approved').first()
+            if not join_school:
+                flash('Pick your school from the search results, or choose Individual.', 'danger')
+                return redirect(url_for('signup', kind='join'))
+            account_type = 'individual'  # a learner account; the school admin approves the membership
 
         school_application = None
         if account_type == 'school':
@@ -1184,6 +1227,9 @@ def signup():
         db.session.add(new_user)
         db.session.flush()
 
+        if join_school:
+            db.session.add(SchoolMembership(school_id=join_school.id, user_id=new_user.id, status='pending'))
+
         if school_application:
             db.session.add(School(
                 name=school_application['name'],
@@ -1231,7 +1277,10 @@ def signup():
             return redirect(url_for('login'))
 
         login_user(new_user, remember=True)
-        flash("Your account is ready. Let's set up your learning path.", 'success')
+        if join_school:
+            flash(f"Your request to join {join_school.name} was sent to the school admin. Let's set up your learning path.", 'success')
+        else:
+            flash("Your account is ready. Let's set up your learning path.", 'success')
         return redirect(url_for('onboarding', step='name'))
 
     return render_template('auth.html', mode='signup', ref_code=request.args.get('ref', ''), student_track=request.args.get('type', ''))
@@ -3479,6 +3528,10 @@ def api_review_school_membership(school_id, membership_id):
     membership.status = 'approved' if action == 'approve' else 'rejected'
     membership.reviewed_at = datetime.now()
     membership.reviewed_by_id = current_user.id
+    if action == 'approve':
+        learner = db.session.get(User, membership.user_id)
+        if learner is not None and learner.account_type == 'individual':
+            learner.school_id = school.id
     db.session.commit()
     return jsonify({"message": f"Join request {membership.status}."})
 
@@ -5140,6 +5193,8 @@ def run_expiry_reminders(hours_ahead=36):
     /internal/send-expiry-reminders.
     Returns {"emails_sent": int, "whatsapp_sent": int, "sms_sent": int}.
     """
+    if not PAYMENTS_ENABLED:
+        return {"emails_sent": 0, "whatsapp_sent": 0, "sms_sent": 0}
     now = datetime.now()
     window_end = now + timedelta(hours=hours_ahead)
 
@@ -5340,6 +5395,7 @@ register_admin_site(
         'User': User, 'PaymentLog': PaymentLog, 'StudySession': StudySession,
         'ExamResult': ExamResult, 'School': School,
         'CertificateApplication': CertificateApplication, 'TeamPresence': TeamPresence,
+        'SchoolMembership': SchoolMembership, 'TopicProgress': TopicProgress, 'UserStats': UserStats,
     },
     helpers={
         'is_full_admin': is_full_admin, 'is_co_admin': is_co_admin,
@@ -5347,6 +5403,8 @@ register_admin_site(
         'default_display_name': default_display_name,
         'call_groq': call_groq,
         'limiter': limiter,
+        'certificate_csrf_token': certificate_csrf_token,
+        'has_unlimited_access': has_unlimited_access,
     },
 )
 

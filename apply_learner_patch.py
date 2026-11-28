@@ -4,8 +4,11 @@
 Edits app.py and templates/index.html. Safe to run twice."""
 import pathlib, sys
 
-def sub(text, old, new, label, count=1):
+def sub(text, old, new, label, count=1, optional=False):
     n = text.count(old)
+    if n == 0 and optional:
+        print(f"  skipped '{label}' (already done in your version)")
+        return text
     if n != count:
         sys.exit(f"Could not apply '{label}' (found {n} match(es), expected {count}). Nothing was changed.")
     return text.replace(old, new)
@@ -33,7 +36,7 @@ def inject_payments_flag():
 
     # 2. nobody is locked out while payments are off
     s = sub(s, "    def subscription_expired(self):\n        if self.account_type == 'school_admin':",
-            "    def subscription_expired(self):\n        if not PAYMENTS_ENABLED:\n            return False\n        if self.account_type == 'school_admin':", 'subscription_expired')
+            "    def subscription_expired(self):\n        if not PAYMENTS_ENABLED:\n            return False\n        if self.account_type == 'school_admin':", 'subscription_expired', optional=True)
 
     # 3. public school search used by the signup page
     s = sub(s, "@app.route('/signup', methods=['GET', 'POST'])\ndef signup():",
@@ -98,13 +101,13 @@ def signup():""", 'school search route')
     if not PAYMENTS_ENABLED:
         flash('Payments are paused for now. Everything is open to you while we update Mentis.', 'warning')
         return redirect(url_for('home'))
-    if request.method == 'POST':""", 'pay_mpesa guard')
+    if request.method == 'POST':""", 'pay_mpesa guard', optional=True)
     s = sub(s, "    now = datetime.now()\n    window_end = now + timedelta(hours=hours_ahead)\n",
 """    if not PAYMENTS_ENABLED:
         return {"emails_sent": 0, "whatsapp_sent": 0, "sms_sent": 0}
     now = datetime.now()
     window_end = now + timedelta(hours=hours_ahead)
-""", 'reminders guard')
+""", 'reminders guard', optional=True)
 
     # 6. approving a join request records the learner's school
     s = sub(s, "    membership.status = 'approved' if action == 'approve' else 'rejected'\n    membership.reviewed_at = datetime.now()\n    membership.reviewed_by_id = current_user.id\n    db.session.commit()\n    return jsonify({\"message\": f\"Join request {membership.status}.\"})",
@@ -121,18 +124,25 @@ def signup():""", 'school search route')
     print('app.py patched.')
 
 idx = pathlib.Path('templates/index.html'); t = idx.read_text(encoding='utf-8')
-if 'payments_enabled' in t:
+if 'payments_enabled' in t and 'Learner</span>' in t:
     print('index.html already patched.')
 else:
     t = sub(t, "{% if not is_admin_user and not subscription_expired %}\n      <button type=\"button\" class=\"upgrade-nav-btn\"",
-            "{% if payments_enabled and not is_admin_user and not subscription_expired %}\n      <button type=\"button\" class=\"upgrade-nav-btn\"", 'upgrade button')
+            "{% if payments_enabled and not is_admin_user and not subscription_expired %}\n      <button type=\"button\" class=\"upgrade-nav-btn\"", 'upgrade button', optional=True)
     t = sub(t, "      {% elif user.is_premium %}",
 """      {% elif not payments_enabled %}
         <span class="status-tag" style="background: var(--chalk); color: var(--paper); padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; text-transform: uppercase;">Learner</span>
-      {% elif user.is_premium %}""", 'status tag')
+      {% elif user.is_premium %}""", 'status tag', optional=True)
     t = sub(t, "  <!-- ============ PRICING MODAL (opened via the Upgrade button) ============ -->",
-            "  <!-- ============ PRICING MODAL (opened via the Upgrade button) ============ -->\n  {% if payments_enabled %}", 'modal open')
+            "  <!-- ============ PRICING MODAL (opened via the Upgrade button) ============ -->\n  {% if payments_enabled %}", 'modal open', optional=True)
     t = sub(t, "          window.location.href = '/pay-mpesa?tier=' + encodeURIComponent(tier);\n        });\n      }\n    })();\n  </script>\n\n  {% endif %}",
-            "          window.location.href = '/pay-mpesa?tier=' + encodeURIComponent(tier);\n        });\n      }\n    })();\n  </script>\n  {% endif %}\n\n  {% endif %}", 'modal close')
+            "          window.location.href = '/pay-mpesa?tier=' + encodeURIComponent(tier);\n        });\n      }\n    })();\n  </script>\n  {% endif %}\n\n  {% endif %}", 'modal close', optional=True)
+    t = sub(t, '''      {% else %}
+        <span class="status-tag" style="background: var(--gold); color: var(--chalk); padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; text-transform: uppercase;">Free Trial</span>
+      {% endif %}''', '''      {% elif payments_enabled %}
+        <span class="status-tag" style="background: var(--gold); color: var(--chalk); padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; text-transform: uppercase;">Free Trial</span>
+      {% else %}
+        <span class="status-tag" style="background: var(--chalk); color: var(--paper); padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; text-transform: uppercase;">Learner</span>
+      {% endif %}''', 'learner tag', optional=True)
     idx.write_text(t, encoding='utf-8')
     print('index.html patched.')

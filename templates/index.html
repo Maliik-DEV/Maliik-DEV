@@ -138,10 +138,14 @@
         <span class="status-tag" style="background: var(--chalk); color: var(--paper); padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; text-transform: uppercase;">Co-Admin</span>
       {% elif user.account_type == 'school_admin' %}
         <span class="status-tag" style="background: var(--chalk); color: var(--paper); padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; text-transform: uppercase;">School Admin</span>
+      {% elif not payments_enabled %}
+        <span class="status-tag" style="background: var(--chalk); color: var(--paper); padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; text-transform: uppercase;">Learner</span>
       {% elif user.is_premium %}
         <span class="status-tag" style="background: var(--chalk); color: var(--paper); padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; text-transform: uppercase;">Premium</span>
-      {% else %}
+      {% elif payments_enabled %}
         <span class="status-tag" style="background: var(--gold); color: var(--chalk); padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; text-transform: uppercase;">Free Trial</span>
+      {% else %}
+        <span class="status-tag" style="background: var(--chalk); color: var(--paper); padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; text-transform: uppercase;">Learner</span>
       {% endif %}
     </div>
     <div style="display: flex; align-items: center; gap: 14px;">

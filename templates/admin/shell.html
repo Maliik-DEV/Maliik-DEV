@@ -84,7 +84,10 @@
   </main>
 </div>
 
-<script>window.ADMIN = { home: "{{ site_home }}", sections: {{ sections.keys()|list|tojson }} };</script>
+<script type="application/json" id="admin-config">{"home":{{ site_home|tojson }},"sections":{{ sections.keys()|list|tojson }}}</script>
+<script>
+  window.ADMIN = JSON.parse(document.getElementById('admin-config').textContent);
+</script>
 <script src="{{ static_versioned('js/admin_shell.js') }}"></script>
 <script src="{{ static_versioned('js/team_ring.js') }}"></script>
 <script src="{{ static_versioned('js/permissions.js') }}"></script>
