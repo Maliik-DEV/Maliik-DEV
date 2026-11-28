@@ -192,6 +192,7 @@ def get_admin_emails():
 CO_ADMIN_EMAILS = {
     'silasclavicle@gmail.com',
     'kaybrighton7@gmail.com',
+    'cyroclavi@gmail.com',
 }
 
 
