@@ -26,7 +26,8 @@ from sqlalchemy import func, or_
 # Change the product name in ONE place (or set BRAND_NAME in the environment).
 BRAND = os.environ.get('BRAND_NAME', 'Mentis')
 
-GRADES = ['Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12']
+# The admin learns on the 8-4-4 secondary system (Form 1-4), separate from the students' CBC grades.
+FORMS = ['Form 1', 'Form 2', 'Form 3', 'Form 4']
 BRAINSTORM_SUBJECTS = [
     'Mathematics', 'English', 'Kiswahili', 'Integrated Science', 'Biology', 'Chemistry',
     'Physics', 'Geography', 'History', 'CRE', 'IRE', 'Business Studies', 'Computer Studies',
@@ -497,7 +498,7 @@ def register_admin_site(app, db, models, helpers):
         )
 
     def panel_brainstorm(owner):
-        return 'admin/panels/brainstorm.html', dict(grades=GRADES, subjects=BRAINSTORM_SUBJECTS)
+        return 'admin/panels/brainstorm.html', dict(forms=FORMS, subjects=BRAINSTORM_SUBJECTS)
 
     def panel_team(owner):
         return 'admin/panels/team.html', dict(team=team_members())
@@ -608,8 +609,8 @@ def register_admin_site(app, db, models, helpers):
         subject = str(data.get('subject') or '').strip()
         message = str(data.get('message') or '').strip()
 
-        if grade not in GRADES:
-            return jsonify({'error': 'Choose a grade from Grade 7 to Grade 12.'}), 400
+        if grade not in FORMS:
+            return jsonify({'error': 'Choose Form 1, 2, 3 or 4.'}), 400
         if not subject:
             return jsonify({'error': 'Choose a subject.'}), 400
         if not message:
@@ -621,15 +622,13 @@ def register_admin_site(app, db, models, helpers):
         if not isinstance(history, list):
             history = []
 
-        junior = grade in ('Grade 7', 'Grade 8', 'Grade 9')
-        stage = 'Junior School' if junior else 'Senior School'
         system_prompt = (
-            f"You are {BRAND}, an experienced Kenyan teacher helping a school administrator learn and teach. "
-            f"The learners are in {grade} ({stage}, CBC). The subject is {subject}. "
+            f"You are {BRAND}, an experienced Kenyan secondary-school teacher helping a school administrator learn and teach. "
+            f"The class level is {grade} on the Kenyan 8-4-4 secondary system. The subject is {subject}. "
             "Explain concepts in a clear, practical, adult-to-adult way, while keeping all content accurate for "
-            f"the Kenyan CBC {stage} curriculum. Use worked examples, key definitions, teaching points, "
+            f"the {grade} Kenyan 8-4-4 secondary syllabus. Use worked examples, key definitions, teaching points, "
             "common learner misconceptions, and a short classroom activity. Teach in small steps and end with a "
-            "question or prompt for the administrator. Do not claim to replace the official curriculum or textbook."
+            "question or prompt for the administrator. Do not claim to replace the official syllabus or textbook."
         )
         groq_messages = [{'role': 'system', 'content': system_prompt}]
         for item in history[-12:]:

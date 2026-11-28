@@ -3,11 +3,11 @@
 {% block body %}
 <div class="card brain">
   <aside class="brain-controls">
-    <label>Grade</label>
+    <label>Form</label>
     <div class="grade-grid" id="bsGrades">
-      {% for g in grades %}<button type="button" class="{{ 'on' if loop.first }}" data-grade="{{ g }}">{{ g.replace('Grade ', '') }}</button>{% endfor %}
+      {% for f in forms %}<button type="button" class="{{ 'on' if loop.first }}" data-grade="{{ f }}">{{ f.replace('Form ', '') }}</button>{% endfor %}
     </div>
-    <small class="hint">Grades 7-9 Junior &middot; 10-12 Senior</small>
+    <small class="hint">8-4-4 secondary system (Form 1 to Form 4)</small>
     <label for="bsSubject">Subject</label>
     <select id="bsSubject">{% for s in subjects %}<option>{{ s }}</option>{% endfor %}</select>
     <label for="bsTopic">Starting topic</label>
@@ -16,7 +16,7 @@
   </aside>
   <div class="brain-chat">
     <div class="brain-messages" id="bsMessages" role="log" aria-live="polite">
-      <div class="msg assistant"><b>{{ brand }}</b><p>Pick a grade and subject, add a topic, then start. You can ask follow-up questions in this chat.</p></div>
+      <div class="msg assistant"><b>{{ brand }}</b><p>Pick a form and subject, add a topic, then start. You can ask follow-up questions in this chat.</p></div>
     </div>
     <form class="brain-compose" id="bsForm"><input id="bsQuestion" type="text" autocomplete="off" placeholder="Ask a follow-up question..." aria-label="Follow-up question"><button class="btn primary" type="submit" aria-label="Send">&rarr;</button></form>
   </div>

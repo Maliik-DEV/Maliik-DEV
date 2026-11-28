@@ -160,7 +160,7 @@
     var messages = panel.querySelector('#bsMessages');
     var form = panel.querySelector('#bsForm');
     var start = panel.querySelector('#bsStart');
-    var grade = 'Grade 7';
+    var grade = 'Form 1';
     chat.history = []; chat.busy = false;
 
     grades.forEach(function (b) {
