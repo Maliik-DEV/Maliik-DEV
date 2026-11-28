@@ -1,0 +1,32 @@
+{% extends 'admin/panels/_base.html' %}
+{% block body %}
+<section class="cards four">
+  <div class="card stat"><div class="k">Active today</div><div class="v">{{ active_today }}</div><div class="d">learners studying</div></div>
+  <div class="card stat"><div class="k">Active this week</div><div class="v">{{ active_week }}</div><div class="d">of {{ total_learners }} learners</div></div>
+  <div class="card stat"><div class="k">Weekly attendance</div><div class="v">{{ rate }}%</div><div class="d">studied at least once</div></div>
+  <div class="card stat"><div class="k">Study time</div><div class="v">{{ '{:,}'.format(minutes_week) }}<small> min</small></div><div class="d">this week</div></div>
+</section>
+<section class="grid2">
+  <div class="card">
+    <h3>Learners studying each day <span class="muted">last 14 days</span></h3>
+    <div class="bars slim">
+      {% for b in bars %}<div title="{{ b.label }}: {{ b.count }}"><em>{{ b.count if b.count else '' }}</em><span style="height:{{ b.height }}%"></span><small>{{ b.short }}</small></div>{% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <h3>Most active this week</h3>
+    {% if top %}<div class="rank">{% for t in top %}<div><i>{{ loop.index }}</i><span><b>{{ t.name }}</b><small>{{ t.sessions }} session{{ '' if t.sessions == 1 else 's' }}</small></span><strong>{{ t.minutes }} min</strong></div>{% endfor %}</div>
+    {% else %}<div class="empty">Nobody has studied this week yet.</div>{% endif %}
+  </div>
+</section>
+<div class="card">
+  <h3>Study time by subject</h3>
+  {% if grid %}
+  <div class="scroll-x"><table class="heat">
+    <tr><th>Subject</th>{% for d in days %}<th>{{ d }}</th>{% endfor %}<th>Sessions</th><th>Min</th></tr>
+    {% for row in grid %}<tr><td>{{ row.subject }}</td>{% for c in row.cells %}<td class="c {% if c.level %}l{{ c.level }}{% endif %}" title="{{ c.minutes }} min"></td>{% endfor %}<td class="num">{{ row.sessions }}</td><td class="num">{{ row.total }}</td></tr>{% endfor %}
+  </table></div>
+  <div class="legend"><span><i style="background:#efe9da"></i>None</span><span><i style="background:#cfe5c3"></i>Light</span><span><i style="background:#79b98a"></i>Steady</span><span><i style="background:#1f7a4a"></i>Heavy</span></div>
+  {% else %}<div class="empty">No attendance activity in the last 7 days yet.</div>{% endif %}
+</div>
+{% endblock %}

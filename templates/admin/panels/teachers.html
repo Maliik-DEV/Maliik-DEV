@@ -1,0 +1,14 @@
+{% extends 'admin/panels/_base.html' %}
+{% block body %}
+{% if not rows %}
+<div class="card empty-state"><div class="es-ico">&#128105;&#8205;&#127979;</div><h3>No teachers yet</h3><p>Teachers and school administrators appear here once a school is approved.</p></div>
+{% else %}
+<div class="card">
+  <h3>School administrators <span class="muted">{{ rows|length }}</span></h3>
+  <div class="scroll-x"><table class="tbl">
+    <thead><tr><th>Name</th><th>School</th><th>County</th><th>Phone</th></tr></thead>
+    <tbody>{% for r in rows %}<tr><td><div class="who"><span class="avatar sm">{{ r.name[:1]|upper }}</span><span><b>{{ r.name }}</b><small>{{ r.email }}</small></span></div></td><td>{{ r.school }}</td><td>{{ r.county }}</td><td>{{ r.phone }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+{% endblock %}

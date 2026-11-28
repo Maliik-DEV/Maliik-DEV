@@ -1,0 +1,33 @@
+{% extends 'admin/panels/_base.html' %}
+{% block body %}
+{% if not exams.total %}
+<div class="card empty-state"><div class="es-ico">&#127891;</div><h3>No academic results yet</h3><p>Exam results will show up here as soon as learners complete tests.</p></div>
+{% else %}
+<section class="cards three">
+  <div class="card stat"><div class="k">Average score</div><div class="v">{{ exams.average }}%</div></div>
+  <div class="card stat"><div class="k">Exams taken</div><div class="v">{{ '{:,}'.format(exams.total) }}</div></div>
+  <div class="card stat"><div class="k">Excellent (80%+)</div><div class="v">{{ exams.rows[0].count }}</div><div class="d up">{{ exams.rows[0].share }}% of results</div></div>
+</section>
+<section class="grid2">
+  <div class="card">
+    <h3>Average by subject</h3>
+    <div class="hbars">{% for s in subjects %}<div><span>{{ s.name }}<small>{{ s.n }} exam{{ '' if s.n == 1 else 's' }}</small></span><div class="track"><i style="width:{{ s.avg }}%"></i></div><b>{{ s.avg }}%</b></div>{% endfor %}</div>
+  </div>
+  <div class="card">
+    <h3>Spread of results</h3>
+    <div class="donut-wrap">
+      <div class="donut" style="background:conic-gradient({{ exams.gradient }})"><div>{{ exams.average }}%<small>average</small></div></div>
+      <div class="legend-list">{% for r in exams.rows %}<div><span><i style="background:{{ r.color }}"></i>{{ r.label }}</span><b>{{ r.share }}%</b></div>{% endfor %}</div>
+    </div>
+    {% if grades %}<h3 class="mt">By grade</h3><div class="hbars">{% for g in grades %}<div><span>{{ g.name }}</span><div class="track"><i style="width:{{ g.avg }}%"></i></div><b>{{ g.avg }}%</b></div>{% endfor %}</div>{% endif %}
+  </div>
+</section>
+<div class="card">
+  <h3>Recent results</h3>
+  <div class="scroll-x"><table class="tbl">
+    <thead><tr><th>Learner</th><th>Subject</th><th>Grade</th><th>Score</th><th>Result</th><th>Date</th></tr></thead>
+    <tbody>{% for r in recent %}<tr><td><b>{{ r.who }}</b></td><td>{{ r.subject }}</td><td>{{ r.grade }}</td><td>{{ r.score }}</td><td><span class="pill {{ 'paid' if r.percent >= 60 else ('trial' if r.percent >= 40 else 'expired') }}">{{ r.percent }}%</span></td><td>{{ r.when }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+{% endblock %}

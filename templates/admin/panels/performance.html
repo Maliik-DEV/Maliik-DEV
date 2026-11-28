@@ -1,0 +1,40 @@
+{% extends 'admin/panels/_base.html' %}
+{% block body %}
+<section class="cards four">
+  <div class="card stat"><div class="k">Lessons started</div><div class="v">{{ lessons_total }}</div><div class="d up">{{ lessons_week }} this week</div></div>
+  <div class="card stat"><div class="k">Study streak</div><div class="v">{{ streak }}<small> day{{ '' if streak == 1 else 's' }}</small></div></div>
+  <div class="card stat"><div class="k">Total study time</div><div class="v">{{ '{:,}'.format(total_minutes) }}<small> min</small></div></div>
+  <div class="card stat"><div class="k">Topics passed</div><div class="v">{{ topics_passed }}</div><div class="d">{{ topics_taught }} taught</div></div>
+</section>
+<section class="grid2">
+  <div class="card">
+    <h3>Your study time <span class="muted">last 7 days</span></h3>
+    <div class="bars">{% for w in week %}<div title="{{ w.minutes }} min"><em>{{ w.minutes if w.minutes else '' }}</em><span style="height:{{ w.height }}%"></span><small>{{ w.label }}</small></div>{% endfor %}</div>
+    {% if goal %}<div class="goal"><div><b>Today's goal</b><span>{{ today_minutes }} / {{ goal }} min</span></div><div class="track"><i style="width:{{ goal_pct }}%"></i></div></div>{% endif %}
+  </div>
+  <div class="card">
+    <h3>Brainstorming lessons</h3>
+    {% if recent_lessons %}
+    <div class="rank">{% for l in recent_lessons %}<div><span><b>{{ l.topic }}</b><small>{{ l.grade }} &middot; {{ l.subject }} &middot; {{ l.when }}</small></span></div>{% endfor %}</div>
+    {% else %}<div class="empty">No lessons yet. Start one in Brainstorming.</div>{% endif %}
+    <button class="btn primary wide" data-go="brainstorm" type="button">Start a lesson</button>
+  </div>
+</section>
+<section class="grid2">
+  <div class="card">
+    <h3>What you study most</h3>
+    {% if subjects %}<div class="hbars">{% for s in subjects %}<div><span>{{ s.name }}</span><div class="track"><i style="width:{{ s.w }}%"></i></div><b>{{ s.minutes }}m</b></div>{% endfor %}</div>
+    {% else %}<div class="empty">Your study sessions will show here.</div>{% endif %}
+    {% if lesson_subjects %}<h3 class="mt">Lessons by subject</h3><div class="tags">{% for s in lesson_subjects %}<span>{{ s.name }} &middot; {{ s.count }}</span>{% endfor %}</div>{% endif %}
+  </div>
+  <div class="card">
+    <h3>Your exam results</h3>
+    {% if exams.total %}
+    <div class="donut-wrap">
+      <div class="donut" style="background:conic-gradient({{ exams.gradient }})"><div>{{ exams.average }}%<small>average</small></div></div>
+      <div class="legend-list">{% for r in exams.rows %}<div><span><i style="background:{{ r.color }}"></i>{{ r.label }}</span><b>{{ r.count }}</b></div>{% endfor %}</div>
+    </div>
+    {% else %}<div class="empty">You haven't taken an exam yet.</div>{% endif %}
+  </div>
+</section>
+{% endblock %}

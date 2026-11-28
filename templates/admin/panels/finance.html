@@ -1,0 +1,40 @@
+{% extends 'admin/panels/_base.html' %}
+{% block body %}
+{% if owner %}
+<section class="cards three">
+  <div class="card stat"><div class="k">This month</div><div class="v"><small>KES</small> {{ '{:,}'.format(month) }}</div></div>
+  <div class="card stat"><div class="k">All time</div><div class="v"><small>KES</small> {{ '{:,}'.format(total) }}</div></div>
+  <div class="card stat"><div class="k">Active paid learners</div><div class="v">{{ active_paid }}</div></div>
+</section>
+{% endif %}
+<div class="card">
+  <h3>Pending M-Pesa requests <span class="muted">{{ requests|length }}</span></h3>
+  <p class="hint">Check your M-Pesa messages for each code before approving.</p>
+  {% for r in requests %}
+  <div class="row-card">
+    <div class="info">
+      <b>{{ r.email }}</b>
+      <span>Plan: {{ tiers.get(r.mpesa_tier, r.mpesa_tier or '-') }} &middot; Code: <span class="mono">{{ r.mpesa_code }}</span></span>
+      <small>Submitted {{ r.mpesa_submitted_at.strftime('%d %b %Y, %H:%M') if r.mpesa_submitted_at else '-' }}</small>
+    </div>
+    <div class="actions">
+      <form method="post" data-ajax action="{{ url_for('admin_approve_mpesa', user_id=r.id) }}"><button class="btn primary" type="submit">Approve</button></form>
+      <form method="post" data-ajax action="{{ url_for('admin_reject_mpesa', user_id=r.id) }}"><button class="btn danger" type="submit">Reject</button></form>
+    </div>
+  </div>
+  {% else %}<div class="empty">No pending requests right now.</div>{% endfor %}
+</div>
+{% if owner %}
+<section class="grid2">
+  <div class="card">
+    <h3>Revenue &middot; last 4 weeks</h3>
+    <div class="bars">{% for w in weeks %}<div><em>{{ '{:,}'.format(w.amount) if w.amount else '' }}</em><span style="height:{{ w.height }}%"></span><small>{{ w.label }}</small></div>{% endfor %}</div>
+  </div>
+  <div class="card">
+    <h3>Recent payments</h3>
+    {% if recent %}<div class="rank">{% for p in recent %}<div><span><b>{{ p.who }}</b><small>{{ p.tier }} &middot; {{ p.when }}</small></span><strong>KES {{ '{:,}'.format(p.amount) }}</strong></div>{% endfor %}</div>
+    {% else %}<div class="empty">No approved payments yet.</div>{% endif %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

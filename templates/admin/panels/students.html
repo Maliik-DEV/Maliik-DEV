@@ -1,0 +1,38 @@
+{% extends 'admin/panels/_base.html' %}
+{% block attrs %} data-init="table"{% endblock %}
+{% block body %}
+<section class="cards four">
+  <div class="card stat"><div class="k">Total students</div><div class="v">{{ '{:,}'.format(total) }}</div></div>
+  <div class="card stat"><div class="k">Paid &amp; active</div><div class="v">{{ paid }}</div></div>
+  <div class="card stat"><div class="k">Free trial</div><div class="v">{{ trial }}</div></div>
+  <div class="card stat"><div class="k">New this week</div><div class="v">{{ new_count }}</div></div>
+</section>
+<div class="card">
+  <div class="toolbar">
+    <input class="search" type="search" placeholder="Search by name, email, school..." data-search aria-label="Search students">
+    <div class="chips" data-filter-group>
+      <button type="button" class="on" data-filter="">All</button>
+      <button type="button" data-filter="paid">Paid</button>
+      <button type="button" data-filter="trial">Trial</button>
+      <button type="button" data-filter="expired">Expired</button>
+    </div>
+  </div>
+  {% if rows %}
+  <div class="scroll-x"><table class="tbl" data-rows>
+    <thead><tr><th>Student</th><th>Level</th><th>School</th><th>Status</th><th>Joined</th><th>Access until</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr data-tone="{{ r.tone }}" data-text="{{ (r.name ~ ' ' ~ r.email ~ ' ' ~ r.school ~ ' ' ~ r.level)|lower }}">
+        <td><div class="who"><span class="avatar sm">{{ r.name[:1]|upper }}</span><span><b>{{ r.name }}</b><small>{{ r.email }}</small></span></div></td>
+        <td>{{ r.level or '-' }}{% if r.track %}<small class="sub">{{ r.track }}</small>{% endif %}</td>
+        <td>{{ r.school or 'Independent' }}</td>
+        <td><span class="pill {{ r.tone }}">{{ r.status }}</span></td>
+        <td>{{ r.joined }}</td><td>{{ r.until }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="empty" data-none hidden>No students match that search.</div>
+  {% else %}<div class="empty">No students have signed up yet.</div>{% endif %}
+</div>
+{% endblock %}

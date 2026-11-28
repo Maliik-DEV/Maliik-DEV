@@ -1,0 +1,15 @@
+{% extends 'admin/panels/_base.html' %}
+{% block body %}
+<section class="cards five">
+  <div class="card stat"><div class="k">Total users</div><div class="v">{{ '{:,}'.format(total_users) }}</div></div>
+  <div class="card stat"><div class="k">New this week</div><div class="v">{{ new_week }}</div></div>
+  <div class="card stat"><div class="k">Active paid</div><div class="v">{{ active_paid }}</div></div>
+  <div class="card stat"><div class="k">Revenue (30 days)</div><div class="v"><small>KES</small> {{ '{:,}'.format(revenue_30) }}</div></div>
+  <div class="card stat"><div class="k">Revenue (all time)</div><div class="v"><small>KES</small> {{ '{:,}'.format(revenue_total) }}</div></div>
+</section>
+<div class="card">
+  <h3>Top referrers</h3>
+  {% if top_referrers %}<div class="rank">{% for t in top_referrers %}<div><i>{{ loop.index }}</i><span><b>{{ t.name }}</b></span><strong>{{ t.count }} invited</strong></div>{% endfor %}</div>
+  {% else %}<div class="empty">No referrals yet.</div>{% endif %}
+</div>
+{% endblock %}

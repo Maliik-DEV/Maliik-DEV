@@ -1,0 +1,11 @@
+{% extends 'admin/panels/_base.html' %}
+{% block body %}
+<div class="card">
+  <h3>Admins &amp; co-admins <span class="muted">{{ team|length }}</span></h3>
+  <div class="people big">
+    {% for m in team %}<div class="person"><span class="avatar">{{ m.name[:1]|upper }}</span><span><b>{{ m.name }}{% if m.me %} (you){% endif %}</b><small>{{ m.role }} &middot; {{ 'Online now' if m.online else 'Offline' }}</small></span><i class="pdot {{ 'on' if m.online }}"></i></div>{% endfor %}
+  </div>
+  <a class="btn primary wide" href="/team-chat">Open team chat &amp; calls &rarr;</a>
+  <p class="hint">Team chat and calls open full screen, like a phone call.</p>
+</div>
+{% endblock %}

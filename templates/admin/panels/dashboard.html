@@ -1,0 +1,76 @@
+{% extends 'admin/panels/_base.html' %}
+{% block body %}
+<section class="cards">
+  {% if owner %}
+  <button class="card stat link" data-go="students" type="button"><div class="k"><span class="chip-ico c-gold"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg></span>Total students</div><div class="v">{{ '{:,}'.format(stats.total_learners) }}</div><div class="d up">+{{ stats.new_week }} this week</div></button>
+  {% endif %}
+  <button class="card stat link" data-go="attendance" type="button"><div class="k"><span class="chip-ico c-green"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="2.4"/><path d="M8 2v4M16 2v4M3 10h18"/></svg></span>Active today</div><div class="v">{{ stats.active_today }}</div><div class="d">learners studying</div></button>
+  {% if owner %}
+  <button class="card stat link" data-go="finance" type="button"><div class="k"><span class="chip-ico c-amber"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2.5" y="6" width="19" height="13" rx="2.4"/><path d="M2.5 10.5h19"/></svg></span>This month</div><div class="v"><small>KES</small> {{ '{:,}'.format(stats.revenue_month) }}</div><div class="d">approved M-Pesa</div></button>
+  {% else %}
+  <button class="card stat link" data-go="finance" type="button"><div class="k"><span class="chip-ico c-amber"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12l4 4 10-10"/></svg></span>To review</div><div class="v">{{ stats.pending_total }}</div><div class="d {% if stats.pending_total %}warn{% endif %}">payments &amp; certificates</div></button>
+  {% endif %}
+  <button class="card stat link" data-go="team" type="button"><div class="k"><span class="chip-ico c-violet"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20.5 12a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.4-4.4A8.5 8.5 0 1 1 20.5 12z"/></svg></span>Team</div><div class="v">{{ stats.team_total }}</div><div class="d"><i class="live"></i>{{ stats.team_online }} online</div></button>
+  <button class="card stat link" data-go="{{ 'schools' if owner else 'certificates' }}" type="button"><div class="k"><span class="chip-ico c-blue"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 21V9l9-6 9 6v12M9 21v-6h6v6"/></svg></span>Schools live</div><div class="v">{{ stats.live_schools }}</div><div class="d">approved schools</div></button>
+</section>
+
+<section class="grid2">
+  <div class="card">
+    <h3>Learning activity <button class="more" data-go="attendance" type="button">View full report &rarr;</button></h3>
+    {% if grid %}
+    <div class="scroll-x"><table class="heat">
+      <tr><th>Subject</th>{% for d in days %}<th>{{ d }}</th>{% endfor %}<th>Sessions</th><th>Min</th></tr>
+      {% for row in grid %}
+      <tr><td>{{ row.subject }}</td>{% for c in row.cells %}<td class="c {% if c.level %}l{{ c.level }}{% endif %}" title="{{ c.minutes }} min"></td>{% endfor %}<td class="num">{{ row.sessions }}</td><td class="num">{{ row.total }}</td></tr>
+      {% endfor %}
+    </table></div>
+    <div class="legend"><span><i style="background:#efe9da"></i>None</span><span><i style="background:#cfe5c3"></i>Light</span><span><i style="background:#79b98a"></i>Steady</span><span><i style="background:#1f7a4a"></i>Heavy</span></div>
+    {% else %}<div class="empty">No learning activity in the last 7 days yet.</div>{% endif %}
+  </div>
+
+  <div class="card attn-card">
+    <h3>Needs your attention</h3>
+    <div class="attn">
+      {% for a in attention[:4] %}
+      <button type="button" class="attn-item" data-go="{{ a.go }}"><i class="dot {{ a.tone }}">{{ '!' if a.tone == 'gold' else '&#10003;'|safe }}</i><span><b>{{ a.title }}</b><small>{{ a.sub }}</small></span><em>&rsaquo;</em></button>
+      {% else %}
+      <div class="attn-item static"><i class="dot green">&#10003;</i><span><b>All clear today</b><small>Nothing is waiting for review</small></span></div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="grid4">
+  {% if owner %}
+  <div class="card">
+    <h3>Revenue &middot; 4 weeks <button class="more" data-go="finance" type="button">Open</button></h3>
+    <div class="bars">
+      {% for w in revenue_weeks %}<div><em>{{ '{:,}'.format(w.amount) if w.amount else '' }}</em><span style="height:{{ w.height }}%"></span><small>{{ w.label }}</small></div>{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+  <div class="card">
+    <h3>Student performance <button class="more" data-go="academics" type="button">Open</button></h3>
+    {% if exams.total %}
+    <div class="donut-wrap">
+      <div class="donut" style="background:conic-gradient({{ exams.gradient }})"><div>{{ exams.average }}%<small>average</small></div></div>
+      <div class="legend-list">{% for r in exams.rows %}<div><span><i style="background:{{ r.color }}"></i>{{ r.label }}</span><b>{{ r.share }}%</b></div>{% endfor %}</div>
+    </div>
+    {% else %}<div class="empty">No exam results yet.</div>{% endif %}
+  </div>
+  <div class="card">
+    <h3>Team <button class="more" data-go="team" type="button">Open</button></h3>
+    <div class="people">
+      {% for m in team[:5] %}<div class="person"><span class="avatar sm">{{ m.name[:1]|upper }}</span><span><b>{{ m.name }}{% if m.me %} (you){% endif %}</b><small>{{ m.role }}</small></span><i class="pdot {{ 'on' if m.online }}"></i></div>{% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <h3>Waiting for you</h3>
+    <div class="waiting">
+      <button type="button" data-go="finance"><b>{{ stats.pending_mpesa }}</b><span>M-Pesa</span></button>
+      <button type="button" data-go="certificates"><b>{{ stats.pending_certs }}</b><span>Certificates</span></button>
+      {% if owner %}<button type="button" data-go="schools"><b>{{ stats.pending_schools }}</b><span>Schools</span></button>{% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

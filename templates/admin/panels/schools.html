@@ -1,0 +1,65 @@
+{% extends 'admin/panels/_base.html' %}
+{% block attrs %} data-init="table"{% endblock %}
+{% block body %}
+<section class="cards five">
+  <div class="card stat"><div class="k">All schools</div><div class="v">{{ total }}</div></div>
+  <div class="card stat"><div class="k">Live</div><div class="v">{{ live }}</div></div>
+  <div class="card stat"><div class="k">Waiting</div><div class="v">{{ waiting }}</div>{% if waiting %}<div class="d warn">need review</div>{% endif %}</div>
+  <div class="card stat"><div class="k">Rejected</div><div class="v">{{ rejected }}</div></div>
+  <div class="card stat"><div class="k">Students in schools</div><div class="v">{{ students }}</div></div>
+</section>
+
+{% if pending %}
+<div class="card">
+  <h3>Registration requests <span class="muted">{{ pending|length }}</span></h3>
+  {% for school in pending %}
+  {% set applicant = applicants.get(school.admin_user_id) %}
+  <article class="app-card inner">
+    <img class="photo badge" loading="lazy" src="{{ url_for('admin_school_badge', school_id=school.id) }}" alt="Badge from {{ school.name }}">
+    <div class="details">
+      <div class="name">{{ school.name }}</div>
+      <div>Requested admin: {{ applicant.email if applicant else 'Account unavailable' }}</div>
+      <div>{{ school.school_type.replace('_', ' ')|title if school.school_type else '-' }} &middot; {{ school.county }}{% if school.town %}, {{ school.town }}{% endif %}</div>
+      {% if school.registration_number %}<div>Reg. no. <span class="mono">{{ school.registration_number }}</span></div>{% endif %}
+      <div>{{ school.official_email }}{% if school.contact_phone %} &middot; {{ school.contact_phone }}{% endif %}</div>
+      <div class="muted">Submitted {{ school.requested_at.strftime('%d %b %Y, %H:%M') if school.requested_at else '-' }}{% if applicant and not applicant.email_verified %} &middot; email not verified yet{% endif %}</div>
+      <div class="actions">
+        <form method="post" data-ajax action="{{ url_for('admin_approve_school', school_id=school.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn primary" type="submit">Approve school</button></form>
+        <form method="post" data-ajax class="reject-form" action="{{ url_for('admin_reject_school', school_id=school.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input class="reason" type="text" name="reason" maxlength="500" placeholder="Reason (optional)" aria-label="Rejection reason"><button class="btn danger" type="submit">Reject</button></form>
+      </div>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="card">
+  <h3>Every school</h3>
+  {% if rows %}
+  <div class="toolbar">
+    <input class="search" type="search" placeholder="Search schools, counties, admins..." data-search aria-label="Search schools">
+    <div class="chips" data-filter-group>
+      <button type="button" class="on" data-filter="">All</button>
+      <button type="button" data-filter="approved">Live</button>
+      <button type="button" data-filter="pending">Waiting</button>
+      <button type="button" data-filter="rejected">Rejected</button>
+    </div>
+  </div>
+  <div class="scroll-x"><table class="tbl" data-rows>
+    <thead><tr><th>School</th><th>County</th><th>Type</th><th>Admin</th><th>Students</th><th>Status</th><th>Registered</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr data-tone="{{ r.status }}" data-text="{{ (r.name ~ ' ' ~ r.county ~ ' ' ~ r.town ~ ' ' ~ r.admin)|lower }}">
+        <td><b>{{ r.name }}</b>{% if r.town %}<small class="sub">{{ r.town }}</small>{% endif %}</td>
+        <td>{{ r.county }}</td><td>{{ r.type or '-' }}</td><td class="wrap">{{ r.admin }}</td>
+        <td>{{ r.members }}</td>
+        <td><span class="pill {{ 'paid' if r.status == 'approved' else ('trial' if r.status == 'pending' else 'expired') }}">{{ 'Live' if r.status == 'approved' else ('Waiting' if r.status == 'pending' else r.status|title) }}</span></td>
+        <td>{{ r.since }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="empty" data-none hidden>No schools match that search.</div>
+  {% else %}<div class="empty-state flat"><div class="es-ico">&#127979;</div><h3>No schools yet</h3><p>Schools that register on the platform will be tracked here.</p></div>{% endif %}
+</div>
+{% endblock %}

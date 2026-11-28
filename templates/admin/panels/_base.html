@@ -1,0 +1,4 @@
+<div class="panel" data-name="{{ meta.name }}" data-title="{{ meta.title }}" data-sub="{{ meta.sub }}"{% block attrs %}{% endblock %}>
+  {% for category, message in flashes %}<div class="flash flash-{{ category }}" role="status">{{ message }}</div>{% endfor %}
+  {% block body %}{% endblock %}
+</div>

@@ -1,0 +1,89 @@
+{% macro ico(name) -%}
+<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if name == 'dashboard' %}<rect x="3" y="3" width="7" height="9" rx="1.6"/><rect x="14" y="3" width="7" height="5" rx="1.6"/><rect x="14" y="12" width="7" height="9" rx="1.6"/><rect x="3" y="16" width="7" height="5" rx="1.6"/>
+{%- elif name == 'students' %}<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>
+{%- elif name == 'attendance' %}<rect x="3" y="4" width="18" height="17" rx="2.4"/><path d="M8 2v4M16 2v4M3 10h18M9 15l2 2 4-4"/>
+{%- elif name == 'academics' %}<path d="M12 3 2 8l10 5 10-5z"/><path d="M6 10.5V16c0 1.4 2.7 3 6 3s6-1.6 6-3v-5.5"/>
+{%- elif name == 'certificates' %}<circle cx="12" cy="9" r="5.5"/><path d="m9 14-1.5 7L12 18.5 16.5 21 15 14"/>
+{%- elif name == 'finance' %}<rect x="2.5" y="6" width="19" height="13" rx="2.4"/><path d="M2.5 10.5h19M6.5 15h3"/>
+{%- elif name == 'teachers' %}<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M7 9h6"/>
+{%- elif name == 'schools' %}<path d="M3 21V9l9-6 9 6v12M9 21v-6h6v6M3 21h18"/>
+{%- elif name == 'performance' %}<path d="M3 17l5-5 4 4 8-9M15 7h5v5"/>
+{%- elif name == 'brainstorm' %}<path d="M9 18h6M10 21.5h4M12 2.5a6.5 6.5 0 0 0-3.6 11.9c.6.5 1 1.2 1 2V17h5.2v-.6c0-.8.4-1.5 1-2A6.5 6.5 0 0 0 12 2.5z"/>
+{%- elif name == 'team' %}<path d="M20.5 12a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.4-4.4A8.5 8.5 0 1 1 20.5 12z"/><path d="M8.5 11h7M8.5 14.5h4"/>
+{%- elif name == 'reports' %}<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>
+{%- elif name == 'logout' %}<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
+{%- endif %}</svg>
+{%- endmacro %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Admin &middot; {{ brand }}</title>
+  <link rel="manifest" href="/static/manifest.json">
+  <meta name="theme-color" content="#0d241a">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500..700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ static_versioned('css/admin.css') }}">
+</head>
+<body class="adm">
+<div class="shell">
+  <div class="scrim" data-menu-close></div>
+  <aside class="side" id="side" aria-label="Admin navigation">
+    <a class="brand" href="{{ site_home }}" data-go="dashboard">
+      <img src="{{ static_versioned('images/icon-192.png') }}" alt="">
+      <span>{{ brand }}<small>School Admin</small></span>
+    </a>
+    <nav class="nav" id="nav">
+      {% macro item(key, label, badge=0) %}
+        <a href="#{{ key }}" data-go="{{ key }}">{{ ico(key) }}<span>{{ label }}</span>{% if badge %}<em class="count" data-badge="{{ key }}">{{ badge }}</em>{% else %}<em class="count" data-badge="{{ key }}" hidden></em>{% endif %}</a>
+      {% endmacro %}
+      <div class="grp">Overview</div>
+      {{ item('dashboard', 'Dashboard') }}
+      <div class="grp">Manage</div>
+      {% if owner %}{{ item('students', 'Students') }}{% endif %}
+      {{ item('attendance', 'Attendance') }}
+      {{ item('academics', 'Academics') }}
+      {{ item('certificates', 'Certificates', pending.certificates) }}
+      {{ item('finance', 'Finance', pending.finance) }}
+      {% if owner %}{{ item('teachers', 'Teachers') }}{{ item('schools', 'Schools', pending.schools) }}{% endif %}
+      <div class="grp">Learn &amp; connect</div>
+      {{ item('performance', 'My Performance') }}
+      {{ item('brainstorm', 'Brainstorming') }}
+      {{ item('team', 'Team') }}
+      {% if owner %}<div class="grp">Insights</div>{{ item('reports', 'Reports') }}{% endif %}
+    </nav>
+    <div class="foot">
+      <a href="{{ url_for('home') }}" class="plain">{{ ico('dashboard') }}<span>Back to app</span></a>
+      <a href="{{ url_for('logout') }}" class="plain">{{ ico('logout') }}<span>Log out</span></a>
+    </div>
+  </aside>
+
+  <main class="main" id="main">
+    <header class="topbar">
+      <div class="tleft">
+        <button class="menu-btn" type="button" data-menu aria-label="Open menu" aria-controls="side"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+        <div>
+          <h1 id="panelTitle">School Overview</h1>
+          <p id="panelSub">Welcome back, {{ me_name }}</p>
+        </div>
+      </div>
+      <div class="tright">
+        <span class="date">{{ today }}</span>
+        <div class="chip"><span class="avatar">{{ me_name[:1]|upper }}</span><span class="who"><b>{{ me_name }}</b><small>{{ me_role }}</small></span></div>
+      </div>
+    </header>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <section id="panel" class="panel-host" tabindex="-1" aria-live="polite">{{ first_panel|safe }}</section>
+  </main>
+</div>
+
+<script>window.ADMIN = { home: "{{ site_home }}", sections: {{ sections.keys()|list|tojson }} };</script>
+<script src="{{ static_versioned('js/admin_shell.js') }}"></script>
+<script src="{{ static_versioned('js/team_ring.js') }}"></script>
+<script src="{{ static_versioned('js/permissions.js') }}"></script>
+</body>
+</html>

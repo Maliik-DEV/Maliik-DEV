@@ -1,0 +1,33 @@
+{% extends 'admin/panels/_base.html' %}
+{% block body %}
+<section class="cards three">
+  <div class="card stat"><div class="k">Applications</div><div class="v">{{ applications|length }}</div></div>
+  <div class="card stat"><div class="k">Waiting</div><div class="v">{{ pending }}</div></div>
+  <div class="card stat"><div class="k">Issued</div><div class="v">{{ issued }}</div></div>
+</section>
+{% for application in applications %}
+  {% set learner = users.get(application.user_id) %}
+  <article class="card app-card">
+    <img class="photo" loading="lazy" src="{{ url_for('admin_certificate_photo', application_id=application.id) }}" alt="Portrait of {{ application.learner_name }}">
+    <div class="details">
+      <div class="name">{{ application.learner_name }} <span class="pill {{ 'paid' if application.status == 'issued' else ('trial' if application.status == 'pending' else 'expired') }}">{{ application.status }}</span></div>
+      <div>Account: {{ learner.email if learner else 'Account unavailable' }}</div>
+      <div>Path: Campus &middot; {{ application.course_level }}</div>
+      <div class="muted">Submitted {{ application.submitted_at.strftime('%d %b %Y, %H:%M') if application.submitted_at else '-' }}</div>
+      {% if application.certificate_number %}<div>Certificate no. <span class="mono">{{ application.certificate_number }}</span></div>{% endif %}
+      {% if application.status == 'issued' %}<div><a class="link" href="{{ url_for('download_certificate', application_id=application.id) }}">Download certificate PDF</a></div>{% endif %}
+      {% if application.status == 'pending' %}
+      <div class="actions">
+        <form method="post" data-ajax action="{{ url_for('admin_issue_certificate', application_id=application.id) }}"><input type="hidden" name="csrf_token" value="{{ cert_csrf }}"><button class="btn primary" type="submit">Issue certificate</button></form>
+        <form method="post" data-ajax action="{{ url_for('admin_reject_certificate', application_id=application.id) }}"><input type="hidden" name="csrf_token" value="{{ cert_csrf }}"><button class="btn danger" type="submit">Reject</button></form>
+      </div>
+      {% endif %}
+    </div>
+  </article>
+{% else %}
+  <div class="card empty-state"><div class="es-ico">&#127894;</div><h3>No certificate applications yet</h3><p>Campus students' applications will appear here.</p></div>
+{% endfor %}
+<details class="card fold"><summary>Preview the certificate design</summary>
+  <iframe class="preview-frame" loading="lazy" src="{{ url_for('admin_certificate_preview') }}" title="Certificate preview"></iframe>
+</details>
+{% endblock %}
