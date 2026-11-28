@@ -438,46 +438,11 @@ def send_school_application_decision_email(to_email, school_name, approved, reas
 
 
 def send_expiry_reminder_email(to_email, is_premium, expiry_date):
-    if not SMTP_HOST:
-        app.logger.info(f"[expiry reminder] SMTP not configured — would remind {to_email}, expiry {expiry_date}")
-        return
-
-    when = expiry_date.strftime('%d %b %Y at %I:%M %p') if expiry_date else 'soon'
-    pay_url = f"{YOUR_DOMAIN}/pay-mpesa"
-
-    if is_premium:
-        body = (
-            f"Your Mentis premium access expires on {when}.\n\n"
-            f"Renew here to keep unlimited tutor access, without losing your streak:\n{pay_url}\n\n"
-            f"If you've already renewed, you can ignore this message."
-        )
-        subject = 'Your Mentis premium access expires soon'
-    else:
-        body = (
-            f"Your Mentis free trial expires on {when}.\n\n"
-            f"Choose a plan to keep studying with your AI tutor after that:\n{pay_url}\n\n"
-            f"If you've already upgraded, you can ignore this message."
-        )
-        subject = 'Your Mentis free trial is ending soon'
-
-    msg = MIMEText(body)
-    msg['Subject'] = subject
-    msg['From'] = MAIL_FROM
-    msg['To'] = to_email
-
-    with smtplib.SMTP(SMTP_HOST, SMTP_PORT) as server:
-        server.starttls()
-        if SMTP_USER and SMTP_PASS:
-            server.login(SMTP_USER, SMTP_PASS)
-        server.sendmail(MAIL_FROM, [to_email], msg.as_string())
+    return
 
 
 def sms_expiry_reminder_text(is_premium, expiry_date):
-    when = expiry_date.strftime('%d %b') if expiry_date else 'soon'
-    pay_url = f"{YOUR_DOMAIN}/pay-mpesa"
-    if is_premium:
-        return f"Mentis: your premium access expires {when}. Renew here to keep unlimited tutor access: {pay_url}"
-    return f"Mentis: your free trial expires {when}. Choose a plan to keep studying: {pay_url}"
+    return ''
 
 
 GROQ_API_KEY = os.environ.get('GROQ_API_KEY')
@@ -549,13 +514,7 @@ class User(UserMixin, db.Model):
 
     @property
     def subscription_expired(self):
-        if self.account_type == 'school_admin':
-            return False
-        if has_unlimited_access(self):
-            return False
-        if not self.expiry_date:
-            return True
-        return datetime.now() > self.expiry_date
+        return False
 
 
 def password_validation_error(password):
@@ -581,31 +540,8 @@ def load_user(user_id):
 
 
 def check_and_consume_ai_call(user):
-    """Enforce the daily AI-call cap. Returns (allowed, remaining_or_None).
-
-    Resets the counter automatically at the start of a new day. Users with
-    unlimited access (full admins, co-admins) are exempt. Active premium
-    users get a higher cap than free-trial users.
-    """
-    if has_unlimited_access(user):
-        return True, None
-
-    if user.is_premium and user.expiry_date and user.expiry_date > datetime.now():
-        limit = PREMIUM_DAILY_AI_LIMIT
-    else:
-        limit = FREE_DAILY_AI_LIMIT
-
-    today = datetime.now().strftime('%Y-%m-%d')
-    if user.daily_ai_calls_date != today:
-        user.daily_ai_calls_date = today
-        user.daily_ai_calls = 0
-
-    if (user.daily_ai_calls or 0) >= limit:
-        return False, 0
-
-    user.daily_ai_calls = (user.daily_ai_calls or 0) + 1
-    db.session.commit()
-    return True, limit - user.daily_ai_calls
+    """Payments and usage caps are disabled for all accounts."""
+    return True, None
 
 
 class TeamMessage(db.Model):
@@ -1975,79 +1911,26 @@ MPESA_TIER_DURATIONS = {
 
 
 @app.route('/pay-mpesa', methods=['GET', 'POST'])
-@login_required
 def pay_mpesa():
-    if request.method == 'POST':
-        code = (request.form.get('mpesa_code') or '').strip().upper()
-        tier = request.form.get('tier') or 'day'
-        if tier not in MPESA_TIER_PRICES:
-            tier = 'day'
-        if not code or len(code) < 6:
-            flash("That doesn't look like a valid M-Pesa code. Check your SMS and try again.", "danger")
-            return redirect(url_for('pay_mpesa'))
-        current_user.mpesa_code = code
-        current_user.mpesa_tier = tier
-        current_user.mpesa_status = 'pending'
-        current_user.mpesa_submitted_at = datetime.utcnow()
-        db.session.commit()
-        flash("Got it — we'll confirm your payment and unlock access shortly.", "success")
-        return redirect(url_for('home'))
-
-    requested_tier = request.args.get('tier', 'day')
-    if requested_tier not in MPESA_TIER_PRICES:
-        requested_tier = 'day'
-
-    return render_template(
-        'pay_mpesa.html',
-        payee_name=MPESA_PAYEE_NAME,
-        payee_number=MPESA_PAYEE_NUMBER,
-        prices=MPESA_TIER_PRICES,
-        selected_tier=requested_tier,
-    )
+    return redirect(url_for('home'))
 
 
 @app.route('/admin/mpesa-requests')
 @login_required
 def admin_mpesa_requests():
-    if not has_unlimited_access(current_user):
-        flash("Admin access required.", "danger")
-        return redirect(url_for('home'))
-    pending = User.query.filter_by(mpesa_status='pending').order_by(User.mpesa_submitted_at.desc()).all()
-    return render_template('admin_mpesa.html', requests=pending, is_full_admin_user=is_full_admin(current_user))
+    return redirect(url_for('home'))
 
 
 @app.route('/admin/mpesa-requests/<int:user_id>/approve', methods=['POST'])
 @login_required
 def admin_approve_mpesa(user_id):
-    if not has_unlimited_access(current_user):
-        flash("Admin access required.", "danger")
-        return redirect(url_for('home'))
-    user = User.query.get_or_404(user_id)
-    duration = MPESA_TIER_DURATIONS.get(user.mpesa_tier, MPESA_TIER_DURATIONS['day'])
-    user.is_premium = True
-    user.mpesa_status = 'approved'
-    user.expiry_date = datetime.now() + duration
-    try:
-        amount = int(MPESA_TIER_PRICES.get(user.mpesa_tier, 0))
-    except (TypeError, ValueError):
-        amount = 0
-    db.session.add(PaymentLog(user_id=user.id, tier=user.mpesa_tier, amount=amount, approved_at=datetime.now()))
-    db.session.commit()
-    flash(f"Approved {user.email} — access unlocked until {user.expiry_date.strftime('%d %b %Y')}.", "success")
-    return redirect(url_for('admin_mpesa_requests'))
+    return redirect(url_for('home'))
 
 
 @app.route('/admin/mpesa-requests/<int:user_id>/reject', methods=['POST'])
 @login_required
 def admin_reject_mpesa(user_id):
-    if not has_unlimited_access(current_user):
-        flash("Admin access required.", "danger")
-        return redirect(url_for('home'))
-    user = User.query.get_or_404(user_id)
-    user.mpesa_status = 'rejected'
-    db.session.commit()
-    flash(f"Rejected the request from {user.email}.", "warning")
-    return redirect(url_for('admin_mpesa_requests'))
+    return redirect(url_for('home'))
 
 
 @app.route('/admin/analytics')
@@ -2055,7 +1938,7 @@ def admin_reject_mpesa(user_id):
 def admin_analytics():
     if not is_full_admin(current_user):
         flash("Admin access required.", "danger")
-        return redirect(url_for('admin_mpesa_requests') if is_co_admin(current_user) else url_for('home'))
+        return redirect(url_for('home'))
 
     now = datetime.now()
     week_ago = now - timedelta(days=7)
@@ -2211,7 +2094,7 @@ def admin_reject_school(school_id):
 def admin_users():
     if not is_full_admin(current_user):
         flash("Admin access required.", "danger")
-        return redirect(url_for('admin_mpesa_requests') if is_co_admin(current_user) else url_for('home'))
+        return redirect(url_for('home'))
 
     now = datetime.now()
     week_ago = now - timedelta(days=7)
@@ -2228,7 +2111,7 @@ def admin_users():
             status = 'Paid — active'
             paid_count += 1
         elif u.expiry_date and u.expiry_date > now:
-            status = 'Free trial — active'
+            status = 'Active'
         else:
             status = 'Expired'
         if u.created_at and u.created_at >= week_ago:
@@ -2264,8 +2147,8 @@ def api_support():
 
     system_prompt = (
         "You are the Mentis support assistant for the website and learning platform. "
-        "Answer only about Mentis, Kenyan CBC learning, account signup/login, schools, subscriptions, "
-        "M-Pesa, AI tutoring, exams, discussions, and certificates. Be warm, concise, and practical. "
+        "Answer only about Mentis, Kenyan CBC learning, account signup/login, schools, "
+        "AI tutoring, exams, discussions, and certificates. Be warm, concise, and practical. "
         "Use correct Kenyan terminology. Never claim to have viewed an account or payment status. "
         "For account-specific, payment, or technical problems, advise the user to sign in or retry once, "
         "and say that the Mentis team can verify or fix it. Do not invent prices, deadlines, policies, "

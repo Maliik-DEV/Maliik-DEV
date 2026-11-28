@@ -3502,22 +3502,6 @@
   papersGradeForm = papersGradeFormSelect.value;
   renderPapersSubjectGrid();
 
-  /* ---------------- Upgrade pricing modal ---------------- */
-  const upgradeBtn = document.getElementById('upgradeBtn');
-  const pricingModalOverlay = document.getElementById('pricingModalOverlay');
-  const pricingModalClose = document.getElementById('pricingModalClose');
-
-  if (upgradeBtn && pricingModalOverlay) {
-    upgradeBtn.addEventListener('click', () => pricingModalOverlay.classList.add('open'));
-    pricingModalClose.addEventListener('click', () => pricingModalOverlay.classList.remove('open'));
-    pricingModalOverlay.addEventListener('click', (e) => {
-      if (e.target === pricingModalOverlay) pricingModalOverlay.classList.remove('open');
-    });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') pricingModalOverlay.classList.remove('open');
-    });
-  }
-
   /* ---------------- Greeting + returning-user welcome ---------------- */
   function getGreeting() {
     const h = new Date().getHours();
