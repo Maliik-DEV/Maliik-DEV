@@ -1495,6 +1495,15 @@ def has_current_study_schedule(user):
     return isinstance(saved, dict) and saved.get('version') == 2
 
 
+def study_plan_confirmed(user):
+    """True once the learner has chosen their own daily study time."""
+    try:
+        saved = json.loads(user.study_schedule_json or '{}')
+    except (TypeError, json.JSONDecodeError):
+        return False
+    return isinstance(saved, dict) and bool(saved.get('planned'))
+
+
 def save_study_schedule(user, form):
     mode = form.get('timetable_mode', '').strip()
     if mode not in ('all', 'selected'):
@@ -1519,6 +1528,7 @@ def save_study_schedule(user, form):
         'mode': mode,
         'subjects': selected,
         'daily_hours': daily_hours,
+        'planned': True,
     })
     user.daily_goal_minutes = int(daily_hours * 60)
 
@@ -1948,6 +1958,7 @@ def home():
             admin_directory=admin_directory,
             learner_mode=learner_mode,
             my_school=my_school,
+            plan_confirmed=study_plan_confirmed(current_user),
             profile_name=current_user.display_name or default_display_name(current_user.email),
         )
 
@@ -3724,6 +3735,38 @@ def api_study_sessions():
         current_user.daily_goal_minutes,
         recent_study_sessions_for_user(current_user.id),
     )), 201
+
+
+@app.route('/api/study-plan', methods=['POST'])
+@login_required
+def api_study_plan():
+    """Save how long the learner can study each day; it is shared equally across their subjects."""
+    data = request.get_json(silent=True) or {}
+    try:
+        daily_hours = float(data.get('dailyHours'))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Choose how long you can study each day."}), 400
+    if daily_hours < 0.5 or daily_hours > 12 or daily_hours * 2 != int(daily_hours * 2):
+        return jsonify({"error": "Choose between 30 minutes and 12 hours, in half-hour steps."}), 400
+    if not onboarding_subject_choices(current_user):
+        return jsonify({"error": "Choose your class and subjects first."}), 400
+
+    schedule = study_schedule_for_user(current_user)
+    current_user.study_schedule_json = json.dumps({
+        'version': 2,
+        'mode': schedule['mode'],
+        'subjects': schedule['subjects'],
+        'daily_hours': daily_hours,
+        'planned': True,
+    })
+    current_user.daily_goal_minutes = int(daily_hours * 60)
+    db.session.commit()
+    plan = study_timetable_for_user(current_user)
+    return jsonify({
+        "dailyHours": plan['daily_hours'],
+        "totalSubjects": plan['total_subjects'],
+        "subjects": plan['subjects'],
+    })
 
 
 def current_promotion_level(user):

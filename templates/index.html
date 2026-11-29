@@ -195,7 +195,8 @@
       <div class="learner-chips">
         <span class="learner-chip">🎒 {% if student_track == 'campus' %}{{ user.campus_course }} · {{ user.campus_year }}{% else %}{{ learning_level }}{% endif %}</span>
         <span class="learner-chip">📚 {{ timetable.total_subjects }} {{ 'subject' if timetable.total_subjects == 1 else 'subjects' }}</span>
-        <span class="learner-chip">⏱ {{ '%g'|format(timetable.daily_hours) }} {{ 'hour' if timetable.daily_hours == 1 else 'hours' }} a day</span>
+        {% if plan_confirmed %}<span class="learner-chip">⏱ {{ '%g'|format(timetable.daily_hours) }} {{ 'hour' if timetable.daily_hours == 1 else 'hours' }} a day</span>
+        {% else %}<button type="button" class="learner-chip plan-nudge" data-open-screen="dashboardScreen">⏱ Set your daily study time →</button>{% endif %}
         {% if my_school %}
           {% if my_school.status == 'approved' %}<span class="learner-chip ok">🏫 {{ my_school.name }}</span>
           {% elif my_school.status == 'pending' %}<span class="learner-chip pending">🏫 {{ my_school.name }} · request pending</span>
@@ -876,6 +877,60 @@
       <div class="dashboard-hero-mark" aria-hidden="true"><span>✦</span><small>Keep going</small></div>
     </header>
 
+    <section class="plan-card" id="dailyPlanCard" aria-labelledby="planTitle">
+      <style>
+        .plan-card { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:20px; margin:0 0 18px; }
+        .plan-head { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
+        .plan-eyebrow { font-size:11px; font-weight:700; letter-spacing:.08em; color:var(--muted); }
+        .plan-card h3 { margin:4px 0 4px; font-family:'Fraunces',serif; font-size:21px; color:var(--chalk); }
+        .plan-card p { margin:0; color:var(--muted); font-size:13.5px; line-height:1.5; }
+        .plan-link { background:none; border:0; padding:0; font:700 13px inherit; color:var(--chalk); text-decoration:underline; cursor:pointer; white-space:nowrap; }
+        .plan-chips { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0 4px; }
+        .plan-chip, .plan-other, .plan-start { width:auto; flex:0 0 auto; }
+        .plan-chip { border:1px solid var(--line); background:var(--bg); color:var(--ink); border-radius:999px; padding:9px 15px; font:600 14px inherit; cursor:pointer; }
+        .plan-chip[aria-pressed="true"] { background:var(--chalk); color:#fff; border-color:var(--chalk); }
+        .plan-other { border:1px solid var(--line); background:var(--bg); color:var(--ink); border-radius:999px; padding:9px 12px; font:600 14px inherit; }
+        .plan-other.on { border-color:var(--chalk); box-shadow:inset 0 0 0 1px var(--chalk); }
+        .plan-split { margin:14px 0 0; padding:12px 14px; border-radius:12px; background:var(--bg); border:1px dashed var(--line); font-size:14px; color:var(--ink); }
+        .plan-split strong { color:var(--chalk); }
+        .plan-split-list { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+        .plan-split-list span { font-size:12.5px; background:var(--paper); border:1px solid var(--line); border-radius:999px; padding:4px 10px; }
+        .plan-save { margin-top:14px; width:100%; border:0; border-radius:12px; min-height:48px; background:var(--chalk); color:#fff; font:700 15px inherit; cursor:pointer; }
+        .plan-save:disabled { opacity:.6; cursor:default; }
+        .plan-error { color:#b3412b; font-size:13px; margin-top:8px; }
+        .plan-total { display:flex; justify-content:space-between; gap:10px; margin:16px 0 8px; font-size:14px; }
+        .plan-bar { height:8px; border-radius:6px; background:var(--line); overflow:hidden; }
+        .plan-bar > span { display:block; height:100%; width:0; background:#79a83a; border-radius:inherit; transition:width .4s; }
+        .plan-subject { display:grid; grid-template-columns:1fr auto; gap:6px 12px; align-items:center; padding:12px 0; border-top:1px solid var(--line); }
+        .plan-subject:first-child { border-top:0; }
+        .plan-subject strong { font-size:14.5px; color:var(--ink); }
+        .plan-subject small { display:block; color:var(--muted); font-size:12.5px; margin-top:2px; }
+        .plan-subject .plan-bar { grid-column:1 / -1; height:6px; }
+        .plan-start { border:1px solid var(--chalk); background:transparent; color:var(--chalk); border-radius:999px; padding:8px 16px; font:700 13px inherit; cursor:pointer; }
+        .plan-start.done { background:rgba(92,141,54,.14); border-color:rgba(92,141,54,.4); color:var(--ink); }
+        .plan-nudge { cursor:pointer; background:var(--chalk) !important; color:#fff !important; border-color:var(--chalk) !important; font-family:inherit; }
+      </style>
+      <div class="plan-head">
+        <div>
+          <span class="plan-eyebrow">DAILY STUDY PLAN</span>
+          <h3 id="planTitle">How much time can you study each day?</h3>
+          <p id="planSub"></p>
+        </div>
+        <button type="button" class="plan-link" id="planChange" hidden>Change</button>
+      </div>
+      <div id="planPicker">
+        <div class="plan-chips" id="planChips" role="group" aria-label="Daily study time"></div>
+        <div class="plan-split" id="planSplit" aria-live="polite"></div>
+        <div class="plan-error" id="planError" role="alert" hidden></div>
+        <button type="button" class="plan-save" id="planSave">Save my plan</button>
+      </div>
+      <div id="planSchedule" hidden>
+        <div class="plan-total"><strong id="planTotal"></strong><span id="planStudied"></span></div>
+        <div class="plan-bar" aria-hidden="true"><span id="planOverallBar"></span></div>
+        <div id="planSubjects"></div>
+      </div>
+    </section>
+
     <div id="dashEmptyState" class="empty-dash" style="display:none;">
       You haven't asked any questions yet — pick a subject on the Home tab to get started, and your stats will show up here.
     </div>
@@ -1392,6 +1447,7 @@
      data-study-timetable="{{ timetable|tojson|forceescape }}"
      data-learner-mode="{{ learner_mode|default(false)|tojson|forceescape }}"
      data-payments-enabled="{{ payments_enabled|default(false)|tojson|forceescape }}"
+     data-plan-confirmed="{{ plan_confirmed|default(false)|tojson|forceescape }}"
      data-referral-link="{{ referral_link|default('', true)|tojson|forceescape }}"></div>
 <script>
   const appConfig = document.getElementById('appConfig');

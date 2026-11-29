@@ -1545,6 +1545,7 @@
   }
 
   function renderStudySummary(study) {
+    renderDailyPlan(study);
     if (!study) return;
     document.getElementById('studyTimeToday').textContent = formatStudyDuration(study.todaySeconds);
     document.getElementById('studyGoalLabel').textContent = study.goalSeconds
@@ -1690,6 +1691,129 @@
     showScreen('homeScreen');
   });
   window.addEventListener('pagehide', finishStudyTimer);
+
+  /* ---------------- Daily study plan card (Dashboard) ---------------- */
+  const PLAN_CONFIRMED = (typeof appConfig !== 'undefined') && JSON.parse(appConfig.dataset.planConfirmed || 'false') === true;
+  const PLAN_CHOICES = [0.5, 1, 1.5, 2, 3, 4];
+  let planPicking = !PLAN_CONFIRMED;
+  let planHours = Number(STUDY_TIMETABLE.daily_hours) || 1;
+  let planLastStudy = null;
+
+  function planHoursLabel(hours) {
+    if (hours < 1) return `${Math.round(hours * 60)} min`;
+    return `${hours % 1 ? hours.toFixed(1) : hours} ${hours === 1 ? 'hr' : 'hrs'}`;
+  }
+  function planMinutes(value) {
+    const rounded = Math.round(value * 10) / 10;
+    return `${rounded % 1 ? rounded.toFixed(1) : rounded} min`;
+  }
+
+  function renderDailyPlan(study) {
+    const card = document.getElementById('dailyPlanCard');
+    if (!card) return;
+    if (study) planLastStudy = study;
+    const names = STUDY_TIMETABLE.subjects.map(item => item.name);
+    const count = names.length || 1;
+    const picker = document.getElementById('planPicker');
+    const schedule = document.getElementById('planSchedule');
+    const change = document.getElementById('planChange');
+    const title = document.getElementById('planTitle');
+    const sub = document.getElementById('planSub');
+    picker.hidden = !planPicking;
+    schedule.hidden = planPicking;
+    change.hidden = planPicking || !PLAN_CONFIRMED;
+
+    if (planPicking) {
+      title.textContent = 'How much time can you study each day?';
+      sub.textContent = `We will share your time equally across your ${count} ${count === 1 ? 'subject' : 'subjects'}.`;
+      const chips = document.getElementById('planChips');
+      const isPreset = PLAN_CHOICES.includes(planHours);
+      chips.innerHTML = PLAN_CHOICES.map(h =>
+        `<button type="button" class="plan-chip" data-hours="${h}" aria-pressed="${h === planHours}">${planHoursLabel(h)}</button>`
+      ).join('') + `<select class="plan-other${isPreset ? '' : ' on'}" id="planOther" aria-label="Other amount of time">
+          <option value="">Other…</option>
+          ${Array.from({ length: 24 }, (_, i) => (i + 1) / 2).map(h =>
+            `<option value="${h}" ${!isPreset && h === planHours ? 'selected' : ''}>${planHoursLabel(h)}</option>`).join('')}
+        </select>`;
+      chips.querySelectorAll('.plan-chip').forEach(btn => btn.addEventListener('click', () => {
+        planHours = Number(btn.dataset.hours);
+        renderDailyPlan();
+      }));
+      document.getElementById('planOther').addEventListener('change', event => {
+        if (event.target.value) { planHours = Number(event.target.value); renderDailyPlan(); }
+      });
+      const each = planHours * 60 / count;
+      document.getElementById('planSplit').innerHTML =
+        `<strong>${planHoursLabel(planHours)}</strong> ÷ ${count} ${count === 1 ? 'subject' : 'subjects'} = <strong>${planMinutes(each)} each</strong>` +
+        `<div class="plan-split-list">${names.map(n => `<span>${escapeHtml(n)} · ${planMinutes(each)}</span>`).join('')}</div>`;
+    } else {
+      title.textContent = 'Your study plan for today';
+      sub.textContent = 'Tap Start on a subject to run its countdown. Time you finish is saved here.';
+      const total = Number(STUDY_TIMETABLE.daily_hours) || planHours;
+      const goalSeconds = Math.round(total * 3600);
+      const bySubject = {};
+      let studiedSeconds = 0;
+      ((planLastStudy && planLastStudy.subjects) || []).forEach(item => { bySubject[item.subject] = item.seconds; studiedSeconds += item.seconds; });
+      document.getElementById('planTotal').textContent = `${planHoursLabel(total)} a day · ${count} ${count === 1 ? 'subject' : 'subjects'}`;
+      document.getElementById('planStudied').textContent = `${formatStudyDuration(studiedSeconds)} done today`;
+      document.getElementById('planOverallBar').style.width = `${Math.min(100, Math.round(studiedSeconds / goalSeconds * 100))}%`;
+      document.getElementById('planSubjects').innerHTML = STUDY_TIMETABLE.subjects.map(item => {
+        const allocated = Math.round(Number.parseFloat(item.minutes) * 60);
+        const done = bySubject[item.name] || 0;
+        const pct = allocated ? Math.min(100, Math.round(done / allocated * 100)) : 0;
+        return `<div class="plan-subject">
+            <div><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.minutes)} today · ${formatStudyDuration(done)} done</small></div>
+            <button type="button" class="plan-start${pct >= 100 ? ' done' : ''}" data-subject="${escapeHtml(item.name)}">${pct >= 100 ? 'Done ✓ Again' : 'Start'}</button>
+            <div class="plan-bar" aria-hidden="true"><span style="width:${pct}%"></span></div>
+          </div>`;
+      }).join('');
+      document.querySelectorAll('#planSubjects .plan-start').forEach(btn => btn.addEventListener('click', () => {
+        showScreen('homeScreen');
+        openSubjectChat(btn.dataset.subject);
+      }));
+    }
+  }
+
+  const planSaveBtn = document.getElementById('planSave');
+  if (planSaveBtn) {
+    planSaveBtn.addEventListener('click', async () => {
+      const error = document.getElementById('planError');
+      error.hidden = true;
+      planSaveBtn.disabled = true;
+      planSaveBtn.textContent = 'Saving…';
+      try {
+        const response = await fetch('/api/study-plan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dailyHours: planHours }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not save your plan.');
+        try { sessionStorage.setItem('reopenDashboard', '1'); } catch (_) {}
+        location.reload();
+      } catch (err) {
+        error.textContent = err.message;
+        error.hidden = false;
+        planSaveBtn.disabled = false;
+        planSaveBtn.textContent = 'Save my plan';
+      }
+    });
+    document.getElementById('planChange').addEventListener('click', () => {
+      planPicking = true;
+      planHours = Number(STUDY_TIMETABLE.daily_hours) || 1;
+      renderDailyPlan();
+    });
+  }
+  document.querySelectorAll('[data-open-screen]').forEach(btn => btn.addEventListener('click', () => showScreen(btn.dataset.openScreen)));
+  renderDailyPlan(null);
+  window.addEventListener('load', () => {
+    try {
+      if (sessionStorage.getItem('reopenDashboard') === '1') {
+        sessionStorage.removeItem('reopenDashboard');
+        showScreen('dashboardScreen');
+      }
+    } catch (_) {}
+  });
 
   function escapeHtml(str) {
     return str
