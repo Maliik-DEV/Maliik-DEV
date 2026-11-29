@@ -181,7 +181,7 @@ Meditations, Book 5
 
         self.assertEqual(learner.student_track, None)
         self.assertEqual(response.status_code, 302)
-        self.assertTrue(response.location.endswith("/onboarding/name"))
+        self.assertTrue(response.location.endswith("/onboarding/level"))
 
     def test_elementary_path_stays_elementary_after_path_selection(self):
         learner = SimpleNamespace(

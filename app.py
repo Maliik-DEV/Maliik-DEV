@@ -1230,7 +1230,7 @@ def signup():
             referred_by_id=referrer.id if referrer and account_type == 'individual' else None,
             email_verified=gets_free_unlimited if account_type == 'individual' else False,
             display_name=None,
-            student_track=student_track if account_type == 'individual' else None,
+            student_track=None,  # chosen in the class step of setup
             onboarding_completed=False,
             account_type='school_pending' if account_type == 'school' else 'individual',
         )
@@ -1292,7 +1292,7 @@ def signup():
             flash(f"Your request to join {join_school.name} was sent to the school admin. Let's set up your learning path.", 'success')
         else:
             flash("Your account is ready. Let's set up your learning path.", 'success')
-        return redirect(url_for('onboarding', step='name'))
+        return redirect(url_for('onboarding', step='level'))
 
     return render_template('auth.html', mode='signup', ref_code=request.args.get('ref', ''), student_track=request.args.get('type', ''))
 
@@ -1346,7 +1346,7 @@ def login():
             login_user(user, remember=True)
             if is_full_admin(user) and getattr(user, 'onboarding_completed', False):
                 return redirect(url_for('onboarding', step='path'))
-            return redirect(url_for('onboarding', step='name') if not getattr(user, 'onboarding_completed', False) else url_for('home'))
+            return redirect(url_for('onboarding', step='level') if not getattr(user, 'onboarding_completed', False) else url_for('home'))
 
         user.failed_login_attempts = (user.failed_login_attempts or 0) + 1
         if user.failed_login_attempts >= LOGIN_LOCKOUT_THRESHOLD:
@@ -1390,7 +1390,8 @@ ELEMENTARY_SUBJECTS_BY_GRADE = {
     for grade in grades
 }
 
-ONBOARDING_STEPS = ('name', 'path', 'level', 'subjects', 'schedule', 'goals')
+ONBOARDING_STEPS = ('level', 'subjects', 'name')  # learner setup: class -> subjects -> nickname
+ONBOARDING_ALL_STEPS = ONBOARDING_STEPS + ('path',)  # 'path' is only used by the admin path editor
 CAMPUS_YEARS = [f'Year {year}' for year in range(1, 6)]
 
 
@@ -1547,8 +1548,8 @@ def study_timetable_for_user(user):
 @app.route('/onboarding/<step>', methods=['GET', 'POST'])
 @login_required
 def onboarding(step):
-    if step not in ONBOARDING_STEPS:
-        return redirect(url_for('onboarding', step='name'))
+    if step not in ONBOARDING_ALL_STEPS:
+        return redirect(url_for('onboarding', step='level'))
     admin_path_editor = (
         is_full_admin(current_user)
         and current_user.onboarding_completed
@@ -1558,43 +1559,23 @@ def onboarding(step):
         return redirect(url_for('home'))
 
     prerequisites = {
-        'name': bool((current_user.display_name or '').strip()),
-        'path': current_user.student_track in ('campus', 'highschool'),
         'level': bool(
-            current_user.student_track == 'campus'
-            and current_user.campus_course
-            and current_user.campus_year
-            or current_user.student_track != 'campus'
-            and current_user.elementary_grade
+            (current_user.student_track == 'campus' and current_user.campus_course and current_user.campus_year)
+            or (current_user.student_track != 'campus' and current_user.elementary_grade)
         ),
-        'subjects': bool(
-            current_user.favorite_subject
-            and current_user.favorite_subject in onboarding_subject_choices(current_user)
-            and challenging_subjects_for_user(current_user)
-        ),
-        'schedule': has_current_study_schedule(current_user),
+        'subjects': has_current_study_schedule(current_user),
     }
     if admin_path_editor:
         if step == 'level' and current_user.student_track not in ('campus', 'highschool'):
             return redirect(url_for('onboarding', step='path'))
     else:
-        for required_step in ONBOARDING_STEPS[:ONBOARDING_STEPS.index(step)]:
+        for required_step in (ONBOARDING_STEPS[:ONBOARDING_STEPS.index(step)] if step in ONBOARDING_STEPS else ()):
             if not prerequisites.get(required_step, False):
                 return redirect(url_for('onboarding', step=required_step))
 
     choices = onboarding_subject_choices(current_user)
     if request.method == 'POST':
-        if step == 'name':
-            name = ''.join(
-                character for character in request.form.get('display_name', '').strip()
-                if character.isalnum() or character in ' -_'
-            )[:40].strip()
-            if not name:
-                flash('Please enter the name you want Mentis to use.', 'danger')
-                return redirect(url_for('onboarding', step=step))
-            current_user.display_name = name
-
-        elif step == 'path':
+        if step == 'path':
             track = request.form.get('student_track', '').strip().lower()
             if track not in ('elementary', 'campus'):
                 flash('Choose Elementary or Campus to continue.', 'danger')
@@ -1617,27 +1598,36 @@ def onboarding(step):
                     current_user.starting_topic = None
 
         elif step == 'level':
-            if current_user.student_track == 'campus':
+            # One question: which class are you in? (a Grade, or 'campus' for university/college)
+            choice = request.form.get('elementary_grade', '').strip()
+            going_campus = choice == 'campus' or (not choice and admin_path_editor and current_user.student_track == 'campus')
+            before = (current_user.student_track, current_user.elementary_grade,
+                      current_user.campus_course, current_user.campus_year)
+            if going_campus:
                 course = request.form.get('campus_course', '').strip()
                 year = request.form.get('campus_year', '').strip()
                 if course not in DAILY_CHALLENGE_SUBJECTS['campus'] or year not in CAMPUS_YEARS:
-                    flash('Choose a Campus subject/course and year from the available options.', 'danger')
+                    flash('Choose your campus course and year from the options.', 'danger')
                     return redirect(url_for('onboarding', step=step))
-                if current_user.campus_course and not is_full_admin(current_user):
+                if current_user.campus_course and current_user.onboarding_completed and not is_full_admin(current_user):
                     course, year = current_user.campus_course, current_user.campus_year
+                current_user.student_track = 'campus'
                 current_user.campus_course = course
                 current_user.campus_year = year
                 current_user.elementary_grade = None
             else:
-                grade = request.form.get('elementary_grade', '').strip()
-                if not elementary_stage_for_grade(grade):
-                    flash('Choose a valid grade from 3 to 12.', 'danger')
+                if not elementary_stage_for_grade(choice):
+                    flash('Choose the class you are in to continue.', 'danger')
                     return redirect(url_for('onboarding', step=step))
-                if current_user.elementary_grade and not (is_full_admin(current_user) or is_co_admin(current_user)):
-                    grade = current_user.elementary_grade
-                current_user.elementary_grade = grade
+                if (current_user.elementary_grade and current_user.onboarding_completed
+                        and not (is_full_admin(current_user) or is_co_admin(current_user))):
+                    choice = current_user.elementary_grade
+                current_user.student_track = 'highschool'
+                current_user.elementary_grade = choice
                 current_user.campus_course = None
                 current_user.campus_year = None
+            after = (current_user.student_track, current_user.elementary_grade,
+                     current_user.campus_course, current_user.campus_year)
             if admin_path_editor:
                 choices = onboarding_subject_choices(current_user)
                 if choices:
@@ -1648,63 +1638,74 @@ def onboarding(step):
                     current_user.study_schedule_json = json.dumps(schedule)
                     current_user.daily_goal_minutes = int(schedule['daily_hours'] * 60)
                 current_user.starting_topic = 'topic_1'
+            elif before != after:
+                # A different class means a different subject list: start the subject step fresh.
+                current_user.study_schedule_json = None
+                current_user.favorite_subject = None
+                current_user.challenging_subject = None
+                current_user.challenging_subjects_json = None
 
         elif step == 'subjects':
             choices = onboarding_subject_choices(current_user)
-            favorite = request.form.get('favorite_subject', '').strip()
-            challenging = list(dict.fromkeys(request.form.getlist('challenging_subjects')))
-            if favorite not in choices or not challenging or any(subject not in choices for subject in challenging):
-                flash('Choose a favourite subject and at least one challenging subject from your learning path.', 'danger')
+            picked = set(request.form.getlist('subjects'))
+            if not picked or any(subject not in choices for subject in picked):
+                flash('Tick at least one subject you take.', 'danger')
                 return redirect(url_for('onboarding', step=step))
-            current_user.favorite_subject = favorite
-            current_user.challenging_subject = challenging[0]
-            current_user.challenging_subjects_json = json.dumps(challenging)
+            ordered = [subject for subject in choices if subject in picked]
+            hours = default_study_schedule(current_user)['daily_hours']
+            current_user.study_schedule_json = json.dumps({
+                'version': 2,
+                'mode': 'all' if len(ordered) == len(choices) else 'selected',
+                'subjects': ordered,
+                'daily_hours': hours,
+            })
+            current_user.daily_goal_minutes = int(hours * 60)
 
-        elif step == 'schedule':
-            try:
-                save_study_schedule(current_user, request.form)
-            except ValueError as error:
-                flash(str(error), 'danger')
+        elif step == 'name':
+            name = ''.join(
+                character for character in request.form.get('display_name', '').strip()
+                if character.isalnum() or character in ' -_'
+            )[:40].strip()
+            if not name:
+                flash('Please enter a nickname.', 'danger')
                 return redirect(url_for('onboarding', step=step))
-
-        elif step == 'goals':
-            starting_topic = request.form.get('starting_topic', '').strip()
-            if starting_topic == 'continue':
-                starting_topic = request.form.get('continue_topic', '').strip()
-                if not starting_topic:
-                    flash('Enter the topic you want to continue from.', 'danger')
-                    return redirect(url_for('onboarding', step=step))
-            if starting_topic not in ('topic_1', 'continue') and not re.fullmatch(r'[\w -]{1,100}', starting_topic):
-                flash('Enter a valid topic to continue from, or choose Topic 1.', 'danger')
-                return redirect(url_for('onboarding', step=step))
-            current_user.starting_topic = starting_topic or 'topic_1'
+            current_user.display_name = name
+            current_user.starting_topic = current_user.starting_topic or 'topic_1'
             current_user.onboarding_completed = True
 
         db.session.commit()
-        if step == 'goals':
+        if step == 'name':
             return redirect(url_for('home'))
         if step == 'level' and admin_path_editor:
             return redirect(url_for('home'))
-        next_step = ONBOARDING_STEPS[ONBOARDING_STEPS.index(step) + 1]
-        return redirect(url_for('onboarding', step=next_step))
+        if step == 'path':
+            return redirect(url_for('onboarding', step='level'))
+        return redirect(url_for('onboarding', step=ONBOARDING_STEPS[ONBOARDING_STEPS.index(step) + 1]))
 
-    schedule = study_schedule_for_user(current_user)
-    if step == 'schedule' and not current_user.study_schedule_json:
-        schedule = default_study_schedule(current_user)
+    if step in ONBOARDING_STEPS:
+        step_number, step_count = ONBOARDING_STEPS.index(step) + 1, len(ONBOARDING_STEPS)
+    else:
+        step_number, step_count = 1, 1
+    if admin_path_editor:
+        step_number, step_count = (1 if step == 'path' else 2), 2
+    saved_schedule = study_schedule_for_user(current_user) if has_current_study_schedule(current_user) else None
+    if saved_schedule:
+        selected_subjects = saved_schedule['subjects']
+    elif current_user.student_track == 'campus' and current_user.campus_course in choices:
+        selected_subjects = [current_user.campus_course]
+    else:
+        selected_subjects = list(choices)
     return render_template(
         'onboarding.html',
         step=step,
-        step_number=(1 if step == 'path' else 2) if admin_path_editor else ONBOARDING_STEPS.index(step) + 1,
-        step_count=2 if admin_path_editor else len(ONBOARDING_STEPS),
+        step_number=step_number,
+        step_count=step_count,
         admin_path_editor=admin_path_editor,
         elementary_grades=ELEMENTARY_GRADES,
         campus_courses=DAILY_CHALLENGE_SUBJECTS['campus'],
         campus_years=CAMPUS_YEARS,
-        daily_hours_options=[index / 2 for index in range(1, 25)],
         subjects=choices,
-        challenging_subjects=challenging_subjects_for_user(current_user),
-        schedule=schedule,
-        timetable_subjects=preferred_timetable_subjects(current_user, schedule),
+        selected_subjects=selected_subjects,
         stage=elementary_stage_for_grade(current_user.elementary_grade),
         user=current_user,
     )
@@ -1748,9 +1749,33 @@ def study_timetable():
     )
 
 
+def reset_learner_setup(user):
+    """Send a learner back to the first setup step. Keeps the nickname (pre-filled) and all progress."""
+    user.onboarding_completed = False
+    user.student_track = None
+    user.elementary_grade = None
+    user.campus_course = None
+    user.campus_year = None
+    user.favorite_subject = None
+    user.challenging_subject = None
+    user.challenging_subjects_json = None
+    user.study_schedule_json = None
+    user.daily_goal_minutes = None
+    user.starting_topic = None
+
+
 @app.route('/logout')
 @login_required
 def logout():
+    # Normal learners redo setup (class, subjects, nickname) on their next login.
+    # Admins, co-admins and school admins keep their account as it is.
+    if not (has_unlimited_access(current_user) or getattr(current_user, 'account_type', None) == 'school_admin'):
+        try:
+            reset_learner_setup(current_user)
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            app.logger.exception('Could not reset learner setup on logout')
     logout_user()
     return redirect(url_for('login'))
 
@@ -1873,13 +1898,23 @@ def home():
         if (is_full_admin(current_user) or is_co_admin(current_user)) and request.args.get('view') != 'learner':
             return redirect(url_for('admin_dashboard'))
         if not current_user.onboarding_completed:
-            return redirect(url_for('onboarding', step='name'))
+            return redirect(url_for('onboarding', step='level'))
         if onboarding_subject_choices(current_user) and not has_current_study_schedule(current_user):
             return redirect(url_for('study_timetable'))
         if not current_user.referral_code:
             current_user.referral_code = generate_referral_code()
             db.session.commit()
-        admin_directory = get_admin_directory()
+        # A plain learner (not an admin / co-admin / school admin) gets the lean student site.
+        learner_mode = not (has_unlimited_access(current_user)
+                            or getattr(current_user, 'account_type', None) == 'school_admin')
+        admin_directory = [] if learner_mode else get_admin_directory()
+        my_school = None
+        if learner_mode:
+            membership = (SchoolMembership.query.filter_by(user_id=current_user.id)
+                          .order_by(SchoolMembership.requested_at.desc()).first())
+            school_row = School.query.get(membership.school_id) if membership else None
+            if school_row:
+                my_school = {'name': school_row.name, 'status': membership.status}
         referral_link = f"{request.host_url}signup?ref={current_user.referral_code}"
         current_grade = (
             current_user.campus_year if current_user.student_track == 'campus'
@@ -1911,6 +1946,8 @@ def home():
             timetable=timetable,
             challenging_subjects=challenging_subjects_for_user(current_user),
             admin_directory=admin_directory,
+            learner_mode=learner_mode,
+            my_school=my_school,
             profile_name=current_user.display_name or default_display_name(current_user.email),
         )
 

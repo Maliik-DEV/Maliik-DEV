@@ -132,18 +132,38 @@
     gradeDisplay.textContent = currentGradeForm.toUpperCase();
   }
 
+  /* Learners see the subjects they picked in setup first; "Show all" reveals the rest of their class list. */
+  const LEARNER_MODE = (typeof appConfig !== 'undefined') && JSON.parse(appConfig.dataset.learnerMode || 'false') === true;
+  const MY_SUBJECT_NAMES = (typeof STUDY_TIMETABLE !== 'undefined' && STUDY_TIMETABLE && Array.isArray(STUDY_TIMETABLE.subjects))
+    ? STUDY_TIMETABLE.subjects.map(item => item.name) : [];
+  const PAYMENTS_ON = (typeof appConfig !== 'undefined') && JSON.parse(appConfig.dataset.paymentsEnabled || 'false') === true;
+  let showAllSubjects = false;
+
   function getVisibleSubjects() {
-    return SUBJECTS_BY_LEVEL[currentLevel] || [];
+    const all = SUBJECTS_BY_LEVEL[currentLevel] || [];
+    if (!LEARNER_MODE || showAllSubjects) return all;
+    const mine = all.filter(subject => MY_SUBJECT_NAMES.includes(subject));
+    return mine.length ? mine : all;
   }
 
   function filterSubjectsForLevel() {
+    const all = SUBJECTS_BY_LEVEL[currentLevel] || [];
     const allowed = new Set(getVisibleSubjects());
     document.querySelectorAll('.subject-card').forEach(card => {
       card.classList.toggle('level-hidden', !allowed.has(card.dataset.subject));
     });
     document.querySelector('.subjects').classList.toggle('campus-mode', currentLevel === 'campus');
-    subjectsTitle.textContent = `${levelDisplayName(currentLevel)} subjects`;
-    subjectCount.textContent = `${allowed.size} subjects available`;
+    const filtered = LEARNER_MODE && !showAllSubjects && allowed.size < all.length;
+    subjectsTitle.textContent = filtered ? 'My subjects' : `${levelDisplayName(currentLevel)} subjects`;
+    subjectCount.textContent = `${allowed.size} ${allowed.size === 1 ? 'subject' : 'subjects'}`;
+    if (LEARNER_MODE && (filtered || showAllSubjects) && MY_SUBJECT_NAMES.length) {
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'subject-toggle-btn';
+      toggle.textContent = filtered ? `Show all ${all.length}` : 'Show only mine';
+      toggle.addEventListener('click', () => { showAllSubjects = !showAllSubjects; filterSubjectsForLevel(); });
+      subjectCount.appendChild(toggle);
+    }
   }
 
   /* ---------------- Navigation ---------------- */
@@ -1059,7 +1079,7 @@
     const steps = [
       { label: 'Ask your first question', done: stats.total > 0 },
       { label: 'Try a practice exam paper', done: paperCount > 0 },
-      { label: 'Invite a friend for bonus days', done: invitedFriend },
+      ...(PAYMENTS_ON ? [{ label: 'Invite a friend for bonus days', done: invitedFriend }] : []),
     ];
 
     if (steps.every(s => s.done)) {
@@ -3529,7 +3549,8 @@
   /* ---------------- First-time welcome overlay / returning greeting ---------------- */
   (function showWelcomeIfFirstVisit() {
     const seen = localStorage.getItem('clavi_visited');
-    const savedName = localStorage.getItem('clavi_user_name');
+    const serverName = (typeof ACCOUNT_NAME === 'string') ? ACCOUNT_NAME.trim() : '';
+    const savedName = localStorage.getItem('clavi_user_name') || serverName;
 
     // The campus/high-school choice is normally made on the public landing
     // page, before signup. Fall back to a ?type= URL param (in case
@@ -3561,8 +3582,9 @@
       }
       document.getElementById('welcomeOverlay').style.display = 'flex';
     } else {
+      if (!localStorage.getItem('clavi_user_name')) localStorage.setItem('clavi_user_name', savedName);
       localStorage.setItem('clavi_visited', 'true');
-      showWelcomeBackToast(savedName);
+      if (seen) showWelcomeBackToast(serverName || savedName);
     }
   })();
 

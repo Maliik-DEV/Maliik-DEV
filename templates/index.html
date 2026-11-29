@@ -72,10 +72,12 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11l9-7 9 7M5 10v9a1 1 0 001 1h4v-6h4v6h4a1 1 0 001-1v-9" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span class="nav-label">Learning</span>
     </button>
+    {% if not learner_mode %}
     <button data-screen="schoolsScreen" title="Schools" aria-label="Schools">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6M9 10h.01M15 10h.01M9 13h.01M15 13h.01" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span class="nav-label">Schools</span>
     </button>
+    {% endif %}
     <button data-screen="dashboardScreen" title="Dashboard" aria-label="Dashboard">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
       <span class="nav-label">Dashboard</span>
@@ -173,6 +175,36 @@
   </header>
   <!-- ============ HOME SCREEN ============ -->
   <div class="screen active" id="homeScreen">
+    {% if learner_mode %}
+    <style>
+      .learner-strip { background:var(--paper); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin-bottom:16px; }
+      .learner-strip h2 { margin:0 0 4px; font-family:'Fraunces',serif; font-size:22px; color:var(--chalk); }
+      .learner-strip p { margin:0; color:var(--muted); font-size:13.5px; }
+      .learner-chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+      .learner-chip { background:var(--bg); border:1px solid var(--line); border-radius:999px; padding:6px 12px; font-size:12.5px; font-weight:600; color:var(--ink); }
+      .learner-chip.pending { background:rgba(217,166,46,.14); border-color:rgba(217,166,46,.4); }
+      .learner-chip.ok { background:rgba(92,141,54,.12); border-color:rgba(92,141,54,.35); }
+      .subject-toggle-btn { margin-left:10px; background:none; border:0; padding:0; font:700 12.5px inherit; color:var(--chalk); text-decoration:underline; cursor:pointer; }
+      .help-card { background:var(--paper); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin:18px 0; }
+      .help-card h3 { margin:0 0 6px; font-size:16px; color:var(--chalk); }
+      .help-card p { margin:0; color:var(--muted); font-size:13.5px; line-height:1.55; }
+    </style>
+    <section class="learner-strip" aria-label="Your study summary">
+      <h2>Hi, {{ profile_name }} 👋</h2>
+      <p>Pick a subject to start learning, or continue where you left off.</p>
+      <div class="learner-chips">
+        <span class="learner-chip">🎒 {% if student_track == 'campus' %}{{ user.campus_course }} · {{ user.campus_year }}{% else %}{{ learning_level }}{% endif %}</span>
+        <span class="learner-chip">📚 {{ timetable.total_subjects }} {{ 'subject' if timetable.total_subjects == 1 else 'subjects' }}</span>
+        <span class="learner-chip">⏱ {{ '%g'|format(timetable.daily_hours) }} {{ 'hour' if timetable.daily_hours == 1 else 'hours' }} a day</span>
+        {% if my_school %}
+          {% if my_school.status == 'approved' %}<span class="learner-chip ok">🏫 {{ my_school.name }}</span>
+          {% elif my_school.status == 'pending' %}<span class="learner-chip pending">🏫 {{ my_school.name }} · request pending</span>
+          {% else %}<span class="learner-chip">🏫 {{ my_school.name }} · not approved</span>{% endif %}
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+
     <div id="streakReminderBanner" style="display:none; background: linear-gradient(120deg, rgba(217,166,46,.18), rgba(217,166,46,.08)); border:1px solid rgba(217,166,46,.35); border-radius:14px; padding:14px 18px; margin-bottom:18px; font-size:14px; color:var(--chalk); font-weight:600;"></div>
     <div id="onboardingChecklist" style="display:none; background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:18px;"></div>
     <div id="installAppBanner" style="display:none; align-items:center; justify-content:space-between; gap:12px; background: var(--chalk); color: #fff; border-radius:14px; padding:14px 18px; margin-bottom:18px; font-size:14px;">
@@ -185,7 +217,7 @@
 
     <div id="dailyChallengeCard" style="display:none; background:linear-gradient(135deg, var(--chalk), #1c3a2c); color:#fff; border-radius:16px; padding:20px; margin-bottom:16px; position:relative; overflow:hidden;">
       <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
-        <div style="font-size:11.5px; text-transform:uppercase; letter-spacing:.06em; font-weight:700; opacity:.85;">âš¡ Daily Challenge</div>
+        <div style="font-size:11.5px; text-transform:uppercase; letter-spacing:.06em; font-weight:700; opacity:.85;">⚡ Daily Challenge</div>
         <div id="dcStreakBadge" style="font-size:12px; font-weight:700; background:rgba(255,255,255,.15); padding:4px 10px; border-radius:99px; display:none;"></div>
       </div>
       <div id="dcSubject" style="font-size:12px; font-weight:600; opacity:.8; margin-bottom:6px;"></div>
@@ -921,6 +953,12 @@
 
     <div id="badgeRow" class="badge-row"></div>
 
+    {% if learner_mode %}
+    <section class="help-card" aria-labelledby="helpCardTitle">
+      <h3 id="helpCardTitle">Need help?</h3>
+      <p>Tap the chat bubble at the bottom right. Our assistant answers first, and you can ask to talk to a Mentis team member.</p>
+    </section>
+    {% else %}
     <section class="admin-directory" aria-labelledby="adminDirectoryTitle">
       <div class="admin-directory-heading">
         <div>
@@ -945,6 +983,7 @@
       <a class="team-chat-link" href="{{ url_for('team_chat') }}">Open team chat &amp; calls &rarr;</a>
       {% endif %}
     </section>
+    {% endif %}
 
     <div id="subjectBarsWrap">
       <h3 class="section-heading">Questions by subject</h3>
@@ -1029,7 +1068,7 @@
       </div>
     </div>
 
-    <div class="settings-group">
+    <div class="settings-group"{% if learner_mode %} hidden style="display:none"{% endif %}>
       <div class="settings-row">
         <div>
           <div class="settings-row-label">Studying at</div>
@@ -1094,7 +1133,7 @@
           <button data-opt="off">Off</button>
         </div>
       </div>
-      <div class="settings-row" style="flex-direction: column; align-items: stretch; gap: 10px;">
+      <div class="settings-row" style="flex-direction: column; align-items: stretch; gap: 10px;{% if not payments_enabled %} display:none;{% endif %}">
         <div>
           <div class="settings-row-label">Phone number</div>
           <div class="settings-row-sub">Optional — get a text reminder before your access expires, in addition to email.</div>
@@ -1108,7 +1147,7 @@
       </div>
     </div>
 
-    <div class="settings-group">
+    <div class="settings-group"{% if not payments_enabled %} hidden style="display:none"{% endif %}>
       <div class="settings-row" style="flex-direction: column; align-items: stretch; gap: 10px;">
         <div>
           <div class="settings-row-label">Invite friends</div>
@@ -1144,7 +1183,7 @@
         </div>
       </div>
 
-      <div class="settings-row settings-row-column">
+      <div class="settings-row settings-row-column"{% if learner_mode %} hidden style="display:none"{% endif %}>
         <div>
           <div class="settings-row-label">Default level</div>
           <div class="settings-row-sub">Used when you open Mentis</div>
@@ -1351,6 +1390,8 @@
      data-account-course-completed="{{ course_completed|default(false)|tojson|forceescape }}"
      data-account-name="{{ profile_name|tojson|forceescape }}"
      data-study-timetable="{{ timetable|tojson|forceescape }}"
+     data-learner-mode="{{ learner_mode|default(false)|tojson|forceescape }}"
+     data-payments-enabled="{{ payments_enabled|default(false)|tojson|forceescape }}"
      data-referral-link="{{ referral_link|default('', true)|tojson|forceescape }}"></div>
 <script>
   const appConfig = document.getElementById('appConfig');

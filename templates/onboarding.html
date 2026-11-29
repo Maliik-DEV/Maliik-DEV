@@ -90,7 +90,7 @@
           {% endfor %}
           <div class="group-title">University / College</div>
           <div class="pill-row">
-            <label class="pill"><input type="radio" name="elementary_grade" value="campus" {% if user.student_track == 'campus' %}checked{% endif %} required><span>Campus student</span></label>
+            <label class="pill"><input type="radio" name="elementary_grade" value="campus" {% if user.student_track == 'campus' and (user.campus_course or admin_path_editor) %}checked{% endif %} required><span>Campus student</span></label>
           </div>
           <div class="campus-fields" id="campusFields" hidden>
             <label for="campus_course" style="margin-top:0">Course or subject</label>

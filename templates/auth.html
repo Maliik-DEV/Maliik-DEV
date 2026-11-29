@@ -525,7 +525,7 @@
           var signupHeading = document.getElementById('signupHeading');
           var signupSub = document.getElementById('signupSub');
           var trialCopy = {{ 'true' if payments_enabled else 'false' }};
-          var savedTrack = localStorage.getItem('clavi_student_type');
+          var savedTrack = null; // class is chosen in setup now
           if (savedTrack === 'campus' || savedTrack === 'highschool') {
             document.getElementById('signupTrackInput').value = savedTrack;
             if (savedTrack === 'campus') {
