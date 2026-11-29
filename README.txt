@@ -1,11 +1,11 @@
-INDIVIDUAL LEARNER SETUP  (class -> subjects -> nickname -> app)
+INDIVIDUAL LEARNER SITE UPDATE
 
-1. Extract this zip INTO your project folder (next to app.py).
-2. In PowerShell, from the project folder:
-     python apply_individual_patch.py
-   It says "app.py patched" (and a backup app.py.bak_individual is kept).
-3. python -m pytest -q      -> should say 50 passed
-4. python app.py, sign up as Individual and walk through the 3 steps.
-5. git add -A ; git commit -m "Individual learner setup" ; git push
+Run AFTER the individual setup patch.
 
-Files: apply_individual_patch.py, templates/onboarding.html, tests/test_individual_onboarding.py
+1. Extract this zip into your project folder (next to app.py).
+2. python apply_learner_site_patch.py     -> "patched app.py / index.html / app.js"
+3. python -m pytest -q                    -> 50 passed
+4. python app.py, sign up as Individual and look around.
+5. git add -A ; git commit -m "Lean learner site" ; git push
+
+Backups are kept as *.bak_site. Admins, co-admins and school admins keep their tools.
