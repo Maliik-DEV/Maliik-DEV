@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Set up your learning path · Mentis</title>
+  <title>Set up your learning · Mentis</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
   <style>
-    :root { color-scheme: light; --ink:#173b2b; --muted:#65756b; --paper:#fffdf8; --line:#dfe7d7; --lime:#d9ff63; }
+    :root { color-scheme: light; --ink:#173b2b; --muted:#65756b; --paper:#fffdf8; --line:#dfe7d7; --lime:#d9ff63; --green:#5a8a31; }
     * { box-sizing:border-box; }
     body { margin:0; min-height:100vh; background:radial-gradient(circle at 85% 5%,#e8f5c5,transparent 32%),#f5f3eb; color:var(--ink); font-family:'DM Sans',sans-serif; padding:24px; display:grid; place-items:center; }
     .shell { width:min(100%,650px); }
@@ -16,55 +16,58 @@
     .card { width:min(100%,560px); margin:auto; background:var(--paper); border:1px solid var(--line); border-radius:22px; padding:clamp(24px,6vw,44px); box-shadow:0 24px 65px rgba(23,59,43,.09); }
     .progress-label { display:flex; justify-content:space-between; color:var(--muted); font-size:12px; font-weight:600; margin-bottom:9px; }
     .progress { height:6px; background:#e9eee2; border-radius:8px; overflow:hidden; margin-bottom:30px; }
-    .progress span { display:block; height:100%; width:var(--progress-width, 0%); background:#79a83a; border-radius:inherit; }
+    .progress span { display:block; height:100%; width:var(--progress-width, 0%); background:#79a83a; border-radius:inherit; transition:width .3s; }
     h1 { font:700 clamp(29px,7vw,40px)/1.08 'Playfair Display',serif; letter-spacing:-.04em; margin:0 0 10px; }
     .intro { color:var(--muted); line-height:1.6; margin:0 0 25px; }
     .flash { background:#fff0e9; color:#8a351d; border:1px solid #f4c7b5; padding:11px 13px; border-radius:10px; margin-bottom:16px; font-size:14px; }
     label { display:block; font-size:13px; font-weight:700; margin:17px 0 7px; }
-    input, select { width:100%; min-height:48px; border:1px solid #cad6c8; border-radius:10px; padding:11px 13px; color:var(--ink); background:white; font:inherit; }
-    input:focus, select:focus { outline:3px solid rgba(121,168,58,.2); border-color:#79a83a; }
+    input[type=text], select { width:100%; min-height:48px; border:1px solid #cad6c8; border-radius:10px; padding:11px 13px; color:var(--ink); background:white; font:inherit; }
+    input[type=text]:focus, select:focus { outline:3px solid rgba(121,168,58,.2); border-color:#79a83a; }
     .choice-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-    .choice { border:1px solid var(--line); background:white; padding:16px; border-radius:13px; cursor:pointer; text-align:left; color:var(--ink); font:inherit; }
+    .choice { border:1px solid var(--line); background:white; padding:16px; border-radius:13px; cursor:pointer; text-align:left; color:var(--ink); font:inherit; margin:0; }
     .choice:has(input:checked) { border-color:#79a83a; background:#f4f9e8; box-shadow:inset 0 0 0 1px #79a83a; }
-    .choice input { width:auto; min-height:0; margin:0 7px 0 0; accent-color:#5a8a31; }
+    .choice input { width:auto; min-height:0; margin:0 7px 0 0; accent-color:var(--green); }
     .choice strong { display:block; margin-bottom:4px; }
     .choice small, .hint { display:block; color:var(--muted); font-size:12px; line-height:1.45; }
+    .group-title { font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:20px 0 8px; }
+    .group-title:first-of-type { margin-top:4px; }
+    .pill-row { display:flex; flex-wrap:wrap; gap:8px; }
+    .pill { position:relative; margin:0; }
+    .pill input { position:absolute; opacity:0; inset:0; width:100%; height:100%; margin:0; cursor:pointer; }
+    .pill span { display:block; padding:11px 16px; border:1px solid var(--line); border-radius:999px; background:white; font-size:14px; font-weight:600; color:var(--ink); }
+    .pill input:checked + span { background:var(--ink); border-color:var(--ink); color:#fff; }
+    .pill input:focus-visible + span { outline:3px solid rgba(121,168,58,.35); }
+    .campus-fields[hidden] { display:none; }
+    .campus-fields { margin-top:6px; padding:14px; border:1px solid var(--line); border-radius:12px; background:#f7f8f1; }
+    .tools { display:flex; gap:14px; align-items:center; margin:2px 0 4px; }
+    .linkbtn { background:none; border:0; padding:0; font:600 13px 'DM Sans',sans-serif; color:var(--green); cursor:pointer; text-decoration:underline; }
+    .count { margin-left:auto; font-size:12px; color:var(--muted); font-weight:600; }
     .subject-check-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:8px; }
-    .subject-check { display:flex; gap:9px; align-items:center; border:1px solid var(--line); border-radius:10px; padding:11px; background:white; font-size:13px; cursor:pointer; }
-    .subject-check input { width:17px; min-height:17px; margin:0; accent-color:#5a8a31; }
-    .subject-choice { margin-top:20px; }
-    .hours-note { color:var(--muted); font-size:13px; line-height:1.5; margin-top:8px; }
-    .plan-preview { border:1px solid var(--line); background:#f7f8f1; border-radius:12px; padding:14px; margin-top:16px; }
-    .plan-preview strong { display:block; margin-bottom:5px; }
-    .goal-note { padding:15px; border-radius:12px; background:#f1f7e6; margin:17px 0; color:var(--ink); line-height:1.5; }
+    .subject-check { display:flex; gap:10px; align-items:center; border:1px solid var(--line); border-radius:10px; padding:12px; background:white; font-size:14px; cursor:pointer; margin:0; font-weight:600; }
+    .subject-check:has(input:checked) { border-color:#79a83a; background:#f4f9e8; }
+    .subject-check input { width:17px; height:17px; margin:0; accent-color:var(--green); }
+    .welcome { margin-top:14px; min-height:26px; font-weight:600; color:var(--green); }
+    .summary { margin-top:16px; padding:14px; border-radius:12px; background:#f1f7e6; font-size:13px; line-height:1.55; }
     .submit { width:100%; border:0; border-radius:11px; min-height:50px; padding:13px 18px; margin-top:24px; background:var(--ink); color:white; font:700 15px 'DM Sans',sans-serif; cursor:pointer; }
     .submit:hover { background:#24543c; }
+    .back { display:block; text-align:center; margin-top:14px; color:var(--muted); font-size:13px; text-decoration:none; }
     .logout { display:block; text-align:center; margin-top:17px; color:var(--muted); font-size:13px; text-decoration:none; }
-    @media(max-width:480px) { body { padding:14px; }.choice-grid { grid-template-columns:1fr; }.day-row { grid-template-columns:85px 1fr; gap:8px; }.card { border-radius:16px; } }
+    @media(max-width:480px) { body { padding:14px; } .choice-grid, .subject-check-grid { grid-template-columns:1fr; } .card { border-radius:16px; } }
   </style>
 </head>
 <body>
   <main class="shell">
     <div class="brand">Mentis<span style="color:#79a83a">.</span></div>
     <section class="card">
-      <div class="progress-label"><span>{{ 'School level setup' if admin_path_editor else 'Your learning setup' }}</span><span>Step {{ step_number }} of {{ step_count }}</span></div>
+      <div class="progress-label"><span>{{ 'School level setup' if admin_path_editor else 'Set up your learning' }}</span><span>Step {{ step_number }} of {{ step_count }}</span></div>
       <div class="progress" aria-label="Step {{ step_number }} of {{ step_count }}"><span style="--progress-width: {{ (step_number / step_count * 100)|int }}%"></span></div>
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% for category, message in messages %}<div class="flash" role="alert">{{ message }}</div>{% endfor %}
       {% endwith %}
 
-      {% if step == 'name' %}
-        <h1>What should Mentis call you?</h1>
-        <p class="intro">Let's make this learning space feel like yours. You can change your display name later.</p>
-        <form method="post">
-          <label for="display_name">Your name</label>
-          <input id="display_name" name="display_name" maxlength="40" autocomplete="given-name" value="{{ user.display_name or '' }}" placeholder="e.g. Amina" required autofocus>
-          <button class="submit" type="submit">Continue →</button>
-        </form>
-
-      {% elif step == 'path' %}
+      {% if step == 'path' %}
         <h1>Where are you learning?</h1>
-        <p class="intro">{% if admin_path_editor %}Choose the learning path for your admin account. You can update this again whenever you sign in.{% else %}Choose a path so Mentis can set up the right subjects and learning journey for you.{% endif %}</p>
+        <p class="intro">Choose the learning path for your admin account. You can update this again whenever you sign in.</p>
         <form method="post">
           <div class="choice-grid">
             <label class="choice"><input type="radio" name="student_track" value="elementary" {% if user.student_track == 'highschool' %}checked{% endif %} required><strong>Elementary</strong><small>Lower, Junior, and Senior School · Grades 3–12</small></label>
@@ -74,143 +77,118 @@
         </form>
 
       {% elif step == 'level' %}
-        {% if user.student_track == 'campus' %}
-          <h1>Choose your Campus course</h1>
-          <p class="intro">Choose the subject or course you're studying and your current year.</p>
-          <form method="post">
-            <label for="campus_course">Course or subject</label>
-            <select id="campus_course" name="campus_course" required>
+        <h1>Which class are you in?</h1>
+        <p class="intro">We'll set up the right subjects and lessons for your class.</p>
+        <form method="post" id="levelForm">
+          {% for stage_name, grades in elementary_grades.items() %}
+            <div class="group-title">{{ stage_name }}</div>
+            <div class="pill-row">
+              {% for grade in grades %}
+                <label class="pill"><input type="radio" name="elementary_grade" value="{{ grade }}" {% if user.student_track != 'campus' and user.elementary_grade == grade %}checked{% endif %} required><span>{{ grade }}</span></label>
+              {% endfor %}
+            </div>
+          {% endfor %}
+          <div class="group-title">University / College</div>
+          <div class="pill-row">
+            <label class="pill"><input type="radio" name="elementary_grade" value="campus" {% if user.student_track == 'campus' %}checked{% endif %} required><span>Campus student</span></label>
+          </div>
+          <div class="campus-fields" id="campusFields" hidden>
+            <label for="campus_course" style="margin-top:0">Course or subject</label>
+            <select id="campus_course" name="campus_course">
               <option value="">Choose a course</option>
               {% for course in campus_courses %}<option value="{{ course }}" {% if user.campus_course == course %}selected{% endif %}>{{ course }}</option>{% endfor %}
             </select>
             <label for="campus_year">Current year</label>
-            <select id="campus_year" name="campus_year" required>
+            <select id="campus_year" name="campus_year">
               {% for year in campus_years %}<option value="{{ year }}" {% if user.campus_year == year %}selected{% endif %}>{{ year }}</option>{% endfor %}
             </select>
-            <button class="submit" type="submit">Continue →</button>
-          </form>
-        {% else %}
-          <h1>Which grade are you in?</h1>
-          <p class="intro">Elementary includes Lower Classes (Grades 3–6), Junior School (Grades 7–9), and Senior School (Grades 10–12).</p>
-          <form method="post">
-            <label for="elementary_grade">Choose your grade</label>
-            <select id="elementary_grade" name="elementary_grade" required>
-              <option value="">Choose a grade</option>
-              {% for stage_name, grades in elementary_grades.items() %}
-                <optgroup label="{{ stage_name }}">
-                  {% for grade in grades %}<option value="{{ grade }}" {% if user.elementary_grade == grade %}selected{% endif %}>{{ grade }}</option>{% endfor %}
-                </optgroup>
-              {% endfor %}
-            </select>
-            <button class="submit" type="submit">Continue →</button>
-          </form>
-        {% endif %}
+          </div>
+          <button class="submit" type="submit">Continue →</button>
+        </form>
 
       {% elif step == 'subjects' %}
-        <h1>Pick your focus</h1>
-        <p class="intro">Choose your favourite subject and every subject that feels challenging. You can select more than one headache subject.</p>
-        {% if user.student_track == 'campus' %}<p class="hint">Your selected course: {{ user.campus_course }} · {{ user.campus_year }}</p>{% else %}<p class="hint">{{ stage }} · {{ user.elementary_grade }}</p>{% endif %}
+        <h1>Which subjects do you take?</h1>
+        <p class="intro">Tick every subject you study. Mentis will build your lessons and timetable around them.</p>
+        <p class="hint">{% if user.student_track == 'campus' %}Campus · {{ user.campus_course or 'Your course' }} · {{ user.campus_year }}{% else %}{{ stage }} · {{ user.elementary_grade }}{% endif %}</p>
         <form method="post">
-          <label for="favorite_subject">Your favourite subject</label>
-          <select id="favorite_subject" name="favorite_subject" required>
-            <option value="">Choose a subject</option>
-            {% for subject in subjects %}<option value="{{ subject }}" {% if user.favorite_subject == subject %}selected{% endif %}>{{ subject }}</option>{% endfor %}
-          </select>
-          <div class="subject-choice">
-            <label>Which subjects feel challenging? Choose all that apply</label>
-            <div class="subject-check-grid">
-              {% for subject in subjects %}
-                <label class="subject-check">
-                  <input type="checkbox" name="challenging_subjects" value="{{ subject }}" {% if subject in challenging_subjects %}checked{% endif %}>
-                  <span>{{ subject }}</span>
-                </label>
-              {% endfor %}
-            </div>
+          <div class="tools">
+            <button type="button" class="linkbtn" id="selAll">Select all</button>
+            <button type="button" class="linkbtn" id="selNone">Clear</button>
+            <span class="count" id="subjectCount"></span>
           </div>
-          <button class="submit" type="submit">Set up my timetable →</button>
-        </form>
-
-      {% elif step == 'schedule' %}
-        <h1>Build your daily timetable</h1>
-        <p class="intro">Choose whether to include every subject for {{ user.campus_course if user.student_track == 'campus' else user.elementary_grade }}, or only the subjects you want to study. Mentis will divide your daily study time equally between them.</p>
-        <form method="post">
-          <label>Subjects to show in my timetable</label>
-          <div class="choice-grid">
-            <label class="choice">
-              <input type="radio" name="timetable_mode" value="all" {% if schedule.mode == 'all' %}checked{% endif %} required>
-              <strong>All my subjects</strong>
-              <small>Include every subject available for my class.</small>
-            </label>
-            <label class="choice">
-              <input type="radio" name="timetable_mode" value="selected" {% if schedule.mode == 'selected' %}checked{% endif %} required>
-              <strong>Let me choose</strong>
-              <small>Pick the subjects I want on my timetable.</small>
-            </label>
-          </div>
-          <div class="subject-check-grid" id="timetableSubjectChoices">
+          <div class="subject-check-grid">
             {% for subject in subjects %}
-              <label class="subject-check">
-                <input type="checkbox" name="timetable_subjects" value="{{ subject }}" {% if subject in timetable_subjects %}checked{% endif %}>
-                <span>{{ subject }}</span>
-              </label>
+              <label class="subject-check"><input type="checkbox" name="subjects" value="{{ subject }}" {% if subject in selected_subjects %}checked{% endif %}><span>{{ subject }}</span></label>
             {% endfor %}
           </div>
-          <label for="daily_hours">How many hours do you want to study daily?</label>
-          <select id="daily_hours" name="daily_hours" required>
-            {% for hours in daily_hours_options %}<option value="{{ hours }}" {% if schedule.daily_hours == hours %}selected{% endif %}>{{ hours }} {{ 'hour' if hours == 1 else 'hours' }} a day</option>{% endfor %}
-          </select>
-          <div class="plan-preview" id="studyPlanPreview" aria-live="polite"></div>
-          <button class="submit" type="submit">Save my timetable →</button>
+          <button class="submit" type="submit">Continue →</button>
         </form>
+        <a class="back" href="{{ url_for('onboarding', step='level') }}">← Change my class</a>
 
-      {% elif step == 'goals' %}
-        <h1>Choose where to begin</h1>
-        <p class="intro">Your timetable is ready. You can change your subjects or study hours any time from the app.</p>
-        <div class="goal-note">🔥 Your current daily challenge streak: <strong>{{ user.daily_challenge_streak or 0 }} days</strong></div>
+      {% elif step == 'name' %}
+        <h1>Pick a nickname</h1>
+        <p class="intro">This is the name Mentis will call you. You can change it later in Settings.</p>
+        <div class="summary">
+          <strong>Your setup</strong><br>
+          {% if user.student_track == 'campus' %}Campus · {{ user.campus_course }} · {{ user.campus_year }}{% else %}{{ user.elementary_grade }}{% endif %}<br>
+          {{ selected_subjects|length }} {{ 'subject' if selected_subjects|length == 1 else 'subjects' }}: {{ selected_subjects|join(', ') }}
+        </div>
         <form method="post">
-          <label for="starting_topic">Where would you like to begin?</label>
-          <select id="starting_topic" name="starting_topic" required>
-            <option value="topic_1" {% if user.starting_topic == 'topic_1' %}selected{% endif %}>Start from Topic 1</option>
-            <option value="continue" {% if user.starting_topic and user.starting_topic != 'topic_1' %}selected{% endif %}>Continue from a specific topic</option>
-          </select>
-          <label for="continue_topic">Topic to continue from (optional)</label>
-          <input id="continue_topic" name="continue_topic" maxlength="100" placeholder="Enter the topic name">
-          <span class="hint">You can update your study plan later. Your topic progress is saved as you learn.</span>
-          <button class="submit" type="submit">Finish setup and start learning →</button>
+          <label for="display_name">Your nickname</label>
+          <input type="text" id="display_name" name="display_name" maxlength="40" autocomplete="nickname" value="{{ user.display_name or '' }}" placeholder="e.g. Amina" required autofocus>
+          <div class="welcome" id="welcomeLine" aria-live="polite"></div>
+          <button class="submit" type="submit">Start learning →</button>
         </form>
+        <a class="back" href="{{ url_for('onboarding', step='subjects') }}">← Change my subjects</a>
       {% endif %}
     </section>
     <a class="logout" href="{{ url_for('logout') }}">Sign out</a>
   </main>
-  {% if step == 'schedule' %}
-  <script id="allSubjectsData" type="application/json">{{ subjects|tojson }}</script>
+
+  {% if step == 'level' %}
   <script>
-    const subjectChoices = document.getElementById('timetableSubjectChoices');
-    const subjectChecks = [...subjectChoices.querySelectorAll('input[type="checkbox"]')];
-    const modeRadios = [...document.querySelectorAll('input[name="timetable_mode"]')];
-    const hoursSelect = document.getElementById('daily_hours');
-    const preview = document.getElementById('studyPlanPreview');
-    const allSubjects = JSON.parse(document.getElementById('allSubjectsData').textContent);
-
-    function updateStudyPlanPreview() {
-      const mode = modeRadios.find(radio => radio.checked)?.value || 'all';
-      const hours = Number(hoursSelect.value || 1);
-      const chosen = mode === 'all' ? allSubjects : subjectChecks.filter(input => input.checked).map(input => input.value);
-      subjectChoices.style.display = mode === 'selected' ? 'grid' : 'none';
-      subjectChecks.forEach(input => { input.required = mode === 'selected' && !subjectChecks.some(item => item.checked); });
-      if (!chosen.length) {
-        preview.innerHTML = '<strong>Choose at least one subject</strong>Your daily study time will be split evenly across your selection.';
-        return;
+    (function () {
+      var radios = document.querySelectorAll('input[name="elementary_grade"]');
+      var box = document.getElementById('campusFields');
+      var course = document.getElementById('campus_course');
+      var year = document.getElementById('campus_year');
+      function sync() {
+        var campus = false;
+        radios.forEach(function (r) { if (r.checked && r.value === 'campus') campus = true; });
+        box.hidden = !campus;
+        course.required = campus; year.required = campus;
       }
-      const minutesEach = hours * 60 / chosen.length;
-      const timeEach = Number.isInteger(minutesEach) ? `${minutesEach} min` : `${minutesEach.toFixed(2)} min`;
-      preview.innerHTML = `<strong>${hours} ${hours === 1 ? 'hour' : 'hours'} daily · ${chosen.length} ${chosen.length === 1 ? 'subject' : 'subjects'}</strong>${chosen.map(subject => `${subject} — ${timeEach}`).join('<br>')}`;
-    }
-
-    modeRadios.forEach(radio => radio.addEventListener('change', updateStudyPlanPreview));
-    subjectChecks.forEach(input => input.addEventListener('change', updateStudyPlanPreview));
-    hoursSelect.addEventListener('change', updateStudyPlanPreview);
-    updateStudyPlanPreview();
+      radios.forEach(function (r) { r.addEventListener('change', sync); });
+      sync();
+    })();
+  </script>
+  {% elif step == 'subjects' %}
+  <script>
+    (function () {
+      var boxes = [].slice.call(document.querySelectorAll('input[name="subjects"]'));
+      var count = document.getElementById('subjectCount');
+      function update() {
+        var n = boxes.filter(function (b) { return b.checked; }).length;
+        count.textContent = n + ' of ' + boxes.length + ' selected';
+      }
+      document.getElementById('selAll').addEventListener('click', function () { boxes.forEach(function (b) { b.checked = true; }); update(); });
+      document.getElementById('selNone').addEventListener('click', function () { boxes.forEach(function (b) { b.checked = false; }); update(); });
+      boxes.forEach(function (b) { b.addEventListener('change', update); });
+      update();
+    })();
+  </script>
+  {% elif step == 'name' %}
+  <script>
+    (function () {
+      var input = document.getElementById('display_name');
+      var line = document.getElementById('welcomeLine');
+      function update() {
+        var v = input.value.trim();
+        line.textContent = v ? 'Welcome, ' + v + '! 🎉' : '';
+      }
+      input.addEventListener('input', update);
+      update();
+    })();
   </script>
   {% endif %}
 {% include '_support_widget.html' %}

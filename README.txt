@@ -1,7 +1,11 @@
-LEARNER SIGNUP UPDATE
-1) Copy into your project (same folders):  templates/auth.html   admin_site.py
-2) From the project folder run:  python apply_learner_patch.py
-3) Restart. Open /signup.
+INDIVIDUAL LEARNER SETUP  (class -> subjects -> nickname -> app)
 
-Payments are OFF by default. To bring them back later, set the environment variable PAYMENTS_ENABLED=1 on Render.
-(admin_site.py here is the latest version of the admin update, so use it even if you already installed that one.)
+1. Extract this zip INTO your project folder (next to app.py).
+2. In PowerShell, from the project folder:
+     python apply_individual_patch.py
+   It says "app.py patched" (and a backup app.py.bak_individual is kept).
+3. python -m pytest -q      -> should say 50 passed
+4. python app.py, sign up as Individual and walk through the 3 steps.
+5. git add -A ; git commit -m "Individual learner setup" ; git push
+
+Files: apply_individual_patch.py, templates/onboarding.html, tests/test_individual_onboarding.py
