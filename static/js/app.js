@@ -246,7 +246,7 @@
             const community = school.membershipStatus === 'approved'
               ? `<div class="school-community"><h5>School learners (${school.members.length})</h5>${school.members.length ? school.members.map(learner => `
                   <div class="school-member-row"><span>${escapeHtml(learner.displayName)}</span><small>${escapeHtml(learner.grade)}</small></div>
-                `).join('') : '<p class="school-panel-copy">You're the first listed learner here.</p>'}</div>`
+                `).join('') : '<p class="school-panel-copy">You\'re the first listed learner here.</p>'}</div>`
               : '';
             return `
               <article class="school-directory-card">
@@ -860,7 +860,7 @@
     try {
       const response = await fetch('/api/daily-fact');
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'Today's fact is unavailable right now.');
+      if (!response.ok) throw new Error(result.error || 'Today\'s fact is unavailable right now.');
       textEl.textContent = result.fact;
       sourceLink.href = result.sourceUrl;
       sourceLink.textContent = isCampus
@@ -876,7 +876,7 @@
     } catch (error) {
       textEl.textContent = error.message && error.message !== 'Failed to fetch'
         ? error.message
-        : 'Today's fact is unavailable right now. Please try again later.';
+        : 'Today\'s fact is unavailable right now. Please try again later.';
       sourceLink.hidden = true;
     }
   }
@@ -1235,7 +1235,7 @@
       focusCallout.textContent = focusSubject
         ? `Suggested next focus: ${focusSubject}. Open its topics to continue learning and work toward a 30/30 mastery score.`
         : data.topicTotals.started
-          ? 'You've mastered every topic you have started. Open a subject and begin its next topic when you're ready.'
+          ? 'You\'ve mastered every topic you have started. Open a subject and begin its next topic when you\'re ready.'
           : 'Choose a subject and start your first topic. Mentis will track lessons and mastery tests here.';
 
       document.getElementById('learningSubjectGrid').innerHTML = data.subjects.map(item => {
@@ -1586,7 +1586,7 @@
 
       const latestResponse = await fetch('/api/study-sessions');
       const latest = await latestResponse.json();
-      if (!latestResponse.ok) throw new Error(latest.error || 'Could not refresh today's study total.');
+      if (!latestResponse.ok) throw new Error(latest.error || 'Could not refresh today\'s study total.');
       renderStudySummary(latest);
     } catch (error) {
       const status = document.getElementById('studySessionSaveStatus');

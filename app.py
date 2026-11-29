@@ -175,6 +175,17 @@ limiter.exempt(app.view_functions['static'])
 def handle_rate_limit(e):
     return jsonify({"error": "You're sending requests a bit fast — please wait a moment and try again."}), 429
 
+
+@app.errorhandler(500)
+def handle_internal_server_error(error):
+    app.logger.exception("Internal server error on %s %s", request.method, request.path)
+    db.session.rollback()
+    if request.path.startswith('/api/'):
+        return jsonify({"error": "The server encountered an unexpected error."}), 500
+    flash("The server encountered an unexpected error. Please try again.", "danger")
+    return redirect(url_for('login'))
+
+
 app.config['REMEMBER_COOKIE_DURATION'] = timedelta(days=365)
 app.config['REMEMBER_COOKIE_SECURE'] = app.config['SESSION_COOKIE_SECURE']
 app.config['REMEMBER_COOKIE_HTTPONLY'] = True
@@ -1295,7 +1306,14 @@ def login():
     if request.method == 'POST':
         email = request.form.get('email', '').strip().lower()
         password = request.form.get('password', '')
-        user = find_user_by_email(email)
+
+        try:
+            user = find_user_by_email(email)
+        except SQLAlchemyError:
+            db.session.rollback()
+            app.logger.exception("Database lookup failed while handling login for %s", email)
+            flash("Login is temporarily unavailable. Please try again shortly.", "danger")
+            return render_template('auth.html', mode='login', student_track=request.args.get('type', ''))
 
         if not email or not password:
             flash('Enter both your email address and password.', 'danger')
