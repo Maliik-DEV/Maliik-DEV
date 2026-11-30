@@ -176,6 +176,7 @@
     [...mainNav.children].forEach(b => b.classList.toggle('active', b.dataset.screen === id));
     if (id === 'dashboardScreen') renderDashboard();
     if (id === 'performanceScreen') renderPerformance();
+    if (id === 'schoolDashScreen') renderSchoolDashboard();
     if (id === 'schoolsScreen') renderSchools();
     if (id === 'leaderboardScreen') renderLeaderboard();
   }
@@ -1999,6 +2000,129 @@
       error.textContent = `${err.message} Open this tab again to retry.`;
       error.hidden = false;
       box.innerHTML = '';
+    }
+  }
+
+  /* ---------------- School dashboard (school admins) ---------------- */
+  let sdRequestId = 0;
+  let sdData = null;
+  const sdState = { q: '', grade: '', sort: 'name', dir: 1 };
+  function sdWhen(item) {
+    if (item.daysInactive === null) return 'Not yet';
+    if (item.daysInactive === 0) return 'Today';
+    if (item.daysInactive === 1) return 'Yesterday';
+    return `${item.daysInactive} days ago`;
+  }
+  function sdTone(percent) { return percent >= 70 ? 'perf-good' : percent >= 50 ? 'perf-ok' : 'perf-low'; }
+  function sdRows() {
+    const q = sdState.q.trim().toLowerCase();
+    const rows = sdData.learners.filter(item => (!q || item.name.toLowerCase().includes(q)) && (!sdState.grade || item.grade === sdState.grade));
+    const key = sdState.sort;
+    rows.sort((a, b) => {
+      let x = a[key], y = b[key];
+      if (key === 'name' || key === 'grade') { x = String(x).toLowerCase(); y = String(y).toLowerCase(); }
+      if (x === null || x === undefined) x = -1;
+      if (y === null || y === undefined) y = -1;
+      return (x < y ? -1 : x > y ? 1 : 0) * sdState.dir;
+    });
+    return rows;
+  }
+  function sdRenderTable() {
+    const body = document.getElementById('sdBody');
+    if (!body) return;
+    const rows = sdRows();
+    body.innerHTML = rows.length ? rows.map(item => `<tr>
+      <td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.grade)}</td>
+      <td class="sd-score">${item.average === null ? '–' : item.average + '%'}</td>
+      <td>${item.attempts}</td><td>${item.weekMinutes} min</td>
+      <td><span class="sd-dot sd-${item.activity}"></span>${sdWhen(item)}</td></tr>`).join('')
+      : '<tr><td colspan="6" class="sd-note">No learners match.</td></tr>';
+  }
+  function sdCsv() {
+    const lines = [['Name', 'Grade', 'Average %', 'Quizzes and papers', 'Minutes this week', 'Last active']];
+    sdRows().forEach(item => lines.push([item.name, item.grade, item.average === null ? '' : item.average, item.attempts, item.weekMinutes, sdWhen(item)]));
+    const text = lines.map(line => line.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+    link.download = `${sdData.school.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-learners.csv`;
+    document.body.appendChild(link); link.click(); link.remove();
+  }
+  async function sdReview(schoolId, membershipId, action) {
+    const response = await fetch(`/api/schools/${schoolId}/members/${membershipId}/review`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }),
+    });
+    if (response.ok) renderSchoolDashboard();
+  }
+
+  async function renderSchoolDashboard() {
+    const requestId = ++sdRequestId;
+    const box = document.getElementById('sdContent');
+    const error = document.getElementById('sdError');
+    error.hidden = true;
+    try {
+      const response = await fetch('/api/school-dashboard', { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not load your school.');
+      if (requestId !== sdRequestId) return;
+      sdData = data;
+      document.getElementById('sdName').textContent = data.school.name;
+      document.getElementById('sdWhere').textContent = [data.school.town, data.school.county].filter(Boolean).join(', ') || 'See how your learners are doing.';
+      const t = data.tiles;
+      const grades = [...new Set(data.learners.map(item => item.grade))].sort();
+      const pending = data.pending.length ? `<section class="sd-card"><h3>Join requests (${data.pending.length})</h3>${data.pending.map(item => `
+        <div class="sd-row"><div>${escapeHtml(item.displayName)}<small>${escapeHtml(item.grade)}</small></div>
+        <span><button type="button" class="sd-btn" data-sd-review="approve" data-m="${item.id}">Approve</button>
+        <button type="button" class="sd-btn ghost" data-sd-review="reject" data-m="${item.id}">Reject</button></span></div>`).join('')}</section>` : '';
+      const help = data.needsHelp.length ? `<p class="sd-note" style="margin-top:10px"><strong>Averaging under 50%:</strong> ${data.needsHelp.map(escapeHtml).join(', ')}</p>` : '';
+      const subjects = data.subjects.length ? `<section class="sd-card"><h3>Class scores by subject</h3>${data.subjects.map(item => `
+        <div class="perf-row"><div>${escapeHtml(item.subject)}<small>${item.attempts} ${item.attempts === 1 ? 'score' : 'scores'}</small></div>
+        <div class="perf-bar"><span class="${sdTone(item.average)}" style="width:${item.average}%"></span></div><strong>${item.average}%</strong></div>`).join('')}${help}</section>`
+        : '<section class="sd-card"><p class="sd-note">Scores appear here once your learners finish practice rounds or exam papers.</p></section>';
+
+      box.innerHTML = `
+        <div class="sd-tiles">
+          <div class="sd-tile"><strong>${t.learners}</strong><span>Learners</span></div>
+          <div class="sd-tile"><strong>${t.average === null ? '–' : t.average + '%'}</strong><span>Class average</span></div>
+          <div class="sd-tile"><strong>${t.activeThisWeek}</strong><span>Active in the last 7 days</span></div>
+          <div class="sd-tile"><strong>${t.pending}</strong><span>Waiting for approval</span></div>
+        </div>
+        <section class="sd-card"><h3>Invite your learners</h3>
+          <p class="sd-note" style="margin-bottom:10px">Share this link. It opens signup with your school already chosen, and you approve each learner here.</p>
+          <div class="sd-invite"><input id="sdLink" readonly value="${escapeHtml(data.school.joinLink)}" aria-label="Invite link">
+          <button type="button" class="sd-btn" id="sdCopy">Copy link</button>
+          <a class="sd-btn ghost" id="sdWhatsapp" target="_blank" rel="noopener" style="text-decoration:none" href="https://wa.me/?text=${encodeURIComponent('Join ' + data.school.name + ' on Mentis: ' + data.school.joinLink)}">Share on WhatsApp</a></div></section>
+        ${pending}
+        <section class="sd-card"><h3>Learners (${t.learners})</h3>
+          <div class="sd-tools"><input id="sdSearch" type="search" placeholder="Search by name" aria-label="Search learners">
+          <select id="sdGrade" aria-label="Filter by grade"><option value="">All grades</option>${grades.map(g => `<option>${escapeHtml(g)}</option>`).join('')}</select>
+          <button type="button" class="sd-btn ghost" id="sdExport">Download CSV</button></div>
+          <div class="sd-table-wrap"><table class="sd-table"><thead><tr>
+            <th data-sd-sort="name">Name</th><th data-sd-sort="grade">Grade</th><th data-sd-sort="average">Average</th>
+            <th data-sd-sort="attempts">Scores</th><th data-sd-sort="weekMinutes">This week</th><th data-sd-sort="daysInactive">Last active</th></tr></thead>
+            <tbody id="sdBody"></tbody></table></div>
+          <p class="sd-note" style="margin-top:10px"><span class="sd-dot sd-active"></span>active · <span class="sd-dot sd-quiet"></span>quiet 3+ days · <span class="sd-dot sd-inactive"></span>inactive 7+ days or never</p>
+        </section>
+        ${subjects}`;
+      sdRenderTable();
+      document.getElementById('sdSearch').addEventListener('input', e => { sdState.q = e.target.value; sdRenderTable(); });
+      document.getElementById('sdGrade').addEventListener('change', e => { sdState.grade = e.target.value; sdRenderTable(); });
+      document.getElementById('sdExport').addEventListener('click', sdCsv);
+      document.getElementById('sdCopy').addEventListener('click', async e => {
+        try { await navigator.clipboard.writeText(data.school.joinLink); e.target.textContent = 'Copied ✓'; }
+        catch (_) { document.getElementById('sdLink').select(); e.target.textContent = 'Press Ctrl+C'; }
+      });
+      box.querySelectorAll('[data-sd-sort]').forEach(th => th.addEventListener('click', () => {
+        const key = th.dataset.sdSort;
+        sdState.dir = sdState.sort === key ? -sdState.dir : (key === 'name' || key === 'grade' || key === 'daysInactive' ? 1 : -1);
+        sdState.sort = key; sdRenderTable();
+      }));
+      box.querySelectorAll('[data-sd-review]').forEach(btn => btn.addEventListener('click', () => {
+        btn.disabled = true; sdReview(data.school.id, btn.dataset.m, btn.dataset.sdReview);
+      }));
+    } catch (err) {
+      if (requestId !== sdRequestId) return;
+      error.textContent = `${err.message} Open this tab again to retry.`;
+      error.hidden = false; box.innerHTML = '';
     }
   }
 
@@ -4153,6 +4277,11 @@
     if (settingsGroup) settingsGroup.style.display = 'none';
     deferredInstallPrompt = null;
   });
+
+  try {
+    const startScreen = JSON.parse(appConfig.dataset.startScreen || '""');
+    if (startScreen && document.getElementById(startScreen)) showScreen(startScreen);
+  } catch (_) {}
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {

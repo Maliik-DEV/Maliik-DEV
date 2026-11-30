@@ -1101,6 +1101,15 @@ def build_system_prompt(subject, level, grade_form=None):
         DIAGRAM_INSTRUCTIONS
     )
 
+@app.route('/api/public/schools/<int:school_id>')
+@limiter.limit("40 per minute")
+def api_public_school_one(school_id):
+    row = School.query.filter_by(id=school_id, status='approved').first()
+    if row is None:
+        return jsonify({'school': None}), 404
+    return jsonify({'school': {'id': row.id, 'name': row.name, 'county': row.county, 'town': row.town or ''}})
+
+
 @app.route('/api/public/schools')
 @limiter.limit("40 per minute")
 def api_public_school_search():
@@ -1925,9 +1934,12 @@ def home():
         # '?view=learner' lets them open the normal learner app when they want to.
         if (is_full_admin(current_user) or is_co_admin(current_user)) and request.args.get('view') != 'learner':
             return redirect(url_for('admin_dashboard'))
-        if not current_user.onboarding_completed:
+        is_school_admin_user = getattr(current_user, 'account_type', None) == 'school_admin'
+        # A school admin runs a school; they do not have to set up a learning path first.
+        if not is_school_admin_user and not current_user.onboarding_completed:
             return redirect(url_for('onboarding', step='level'))
-        if onboarding_subject_choices(current_user) and not has_current_study_schedule(current_user):
+        if (not is_school_admin_user and onboarding_subject_choices(current_user)
+                and not has_current_study_schedule(current_user)):
             return redirect(url_for('study_timetable'))
         if not current_user.referral_code:
             current_user.referral_code = generate_referral_code()
@@ -1975,6 +1987,7 @@ def home():
             challenging_subjects=challenging_subjects_for_user(current_user),
             admin_directory=admin_directory,
             learner_mode=learner_mode,
+            start_screen='schoolDashScreen' if is_school_admin_user and managed_approved_school(current_user) else '',
             my_school=my_school,
             plan_confirmed=study_plan_confirmed(current_user),
             profile_name=current_user.display_name or default_display_name(current_user.email),
@@ -3618,6 +3631,123 @@ def api_review_school_membership(school_id, membership_id):
             learner.school_id = school.id
     db.session.commit()
     return jsonify({"message": f"Join request {membership.status}."})
+
+
+def summarize_school(learners, now):
+    """learners: [{id, name, grade, scores:[(subject, percent)], week_minutes, last_active(datetime|None), streak}]
+    Returns plain data for the School dashboard."""
+    rows = []
+    subject_scores = {}
+    for learner in learners:
+        scores = [(subject, percent) for subject, percent in learner['scores'] if isinstance(percent, (int, float))]
+        for subject, percent in scores:
+            subject_scores.setdefault(subject, []).append(percent)
+        last = learner.get('last_active')
+        days_inactive = (now.date() - last.date()).days if last else None
+        if days_inactive is None or days_inactive >= 7:
+            activity = 'inactive'
+        elif days_inactive >= 3:
+            activity = 'quiet'
+        else:
+            activity = 'active'
+        rows.append({
+            'id': learner['id'],
+            'name': learner['name'],
+            'grade': learner['grade'],
+            'average': round(sum(percent for _, percent in scores) / len(scores)) if scores else None,
+            'attempts': len(scores),
+            'weekMinutes': int(learner.get('week_minutes') or 0),
+            'streak': int(learner.get('streak') or 0),
+            'lastActive': last.isoformat() if last else None,
+            'daysInactive': days_inactive,
+            'activity': activity,
+        })
+    rows.sort(key=lambda row: row['name'].lower())
+    averaged = [row['average'] for row in rows if row['average'] is not None]
+    subjects = sorted((
+        {'subject': subject, 'average': round(sum(values) / len(values)), 'attempts': len(values)}
+        for subject, values in subject_scores.items()
+    ), key=lambda item: (item['average'], item['subject']))
+    return {
+        'learners': rows,
+        'tiles': {
+            'learners': len(rows),
+            'average': round(sum(averaged) / len(averaged)) if averaged else None,
+            'activeThisWeek': sum(1 for row in rows if row['activity'] != 'inactive'),
+            'inactive': sum(1 for row in rows if row['activity'] == 'inactive'),
+            'weekMinutes': sum(row['weekMinutes'] for row in rows),
+        },
+        'subjects': subjects,
+        'needsHelp': [row['name'] for row in rows if row['average'] is not None and row['average'] < 50][:8],
+    }
+
+
+def managed_approved_school(user):
+    return School.query.filter_by(admin_user_id=user.id, status='approved').order_by(School.id.asc()).first()
+
+
+@app.route('/api/school-dashboard')
+@login_required
+def api_school_dashboard():
+    school = managed_approved_school(current_user)
+    if school is None:
+        return jsonify({"error": "This page is for approved school admins."}), 403
+
+    memberships = SchoolMembership.query.filter_by(school_id=school.id).order_by(SchoolMembership.requested_at.asc()).all()
+    users = {
+        learner.id: learner
+        for learner in User.query.filter(User.id.in_([m.user_id for m in memberships])).all()
+    } if memberships else {}
+    approved_ids = [m.user_id for m in memberships if m.status == 'approved' and m.user_id in users]
+
+    now = datetime.now()
+    week_start = datetime.combine(now.date() - timedelta(days=6), datetime.min.time())
+    scores = {uid: [] for uid in approved_ids}
+    last_active = {}
+    week_seconds = {uid: 0 for uid in approved_ids}
+    if approved_ids:
+        def touch(uid, stamp):
+            if stamp is not None and (uid not in last_active or stamp > last_active[uid]):
+                last_active[uid] = stamp
+        for row in PracticeResult.query.filter(PracticeResult.user_id.in_(approved_ids)).all():
+            if row.total:
+                scores[row.user_id].append((row.subject, round(row.score * 100 / row.total)))
+            touch(row.user_id, row.created_at)
+        for row in ExamResult.query.filter(ExamResult.user_id.in_(approved_ids)).all():
+            percent = row.percent
+            if percent is None and row.score is not None and row.total_marks:
+                percent = round(row.score * 100 / row.total_marks)
+            if row.subject and percent is not None:
+                scores[row.user_id].append((row.subject, percent))
+            touch(row.user_id, row.created_at)
+        for row in StudySession.query.filter(StudySession.user_id.in_(approved_ids), StudySession.created_at >= now - timedelta(days=60)).all():
+            touch(row.user_id, row.created_at)
+            if row.created_at >= week_start:
+                week_seconds[row.user_id] += row.duration_seconds or 0
+        stats = {s.user_id: s for s in UserStats.query.filter(UserStats.user_id.in_(approved_ids)).all()}
+    else:
+        stats = {}
+
+    learners = []
+    for uid in approved_ids:
+        learner = users[uid]
+        grade = learner.campus_year if learner.student_track == 'campus' else learner.elementary_grade
+        learners.append({
+            'id': uid, 'name': learner.display_name or 'Learner', 'grade': grade or 'Level not set',
+            'scores': scores[uid], 'week_minutes': round(week_seconds[uid] / 60),
+            'last_active': last_active.get(uid), 'streak': (stats.get(uid).streak if stats.get(uid) and stats.get(uid).streak else 0),
+        })
+    summary = summarize_school(learners, now)
+    summary['pending'] = [serialize_school_membership(m, users[m.user_id]) for m in memberships
+                          if m.status == 'pending' and m.user_id in users]
+    summary['tiles']['pending'] = len(summary['pending'])
+    summary['school'] = {
+        'id': school.id, 'name': school.name, 'county': school.county, 'town': school.town,
+        'joinLink': f"{YOUR_DOMAIN}/signup?kind=join&school={school.id}",
+    }
+    response = jsonify(summary)
+    response.headers['Cache-Control'] = 'private, no-store, max-age=0'
+    return response
 
 
 @app.route('/api/learning-progress')

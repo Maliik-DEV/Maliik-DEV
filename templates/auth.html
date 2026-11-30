@@ -608,6 +608,17 @@
           }
           searchBox.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 250); });
           showMessage('Type at least 2 letters of your school\u2019s name.');
+          var inviteId = parseInt(new URLSearchParams(window.location.search).get('school') || '', 10);
+          if (inviteId > 0) {
+            fetch('/api/public/schools/' + inviteId, { headers: { 'Accept': 'application/json' } })
+              .then(function (r) { return r.ok ? r.json() : null; })
+              .then(function (d) {
+                if (!d || !d.school) return;
+                var radio = signupForm.querySelector('input[name="account_type"][value="join_school"]');
+                if (radio) { radio.checked = true; updateRegistrationType(); }
+                pick(d.school);
+              }).catch(function () {});
+          }
           signupForm.addEventListener('submit', function (e) {
             if (chosenKind() === 'join_school' && !pickedId.value) {
               e.preventDefault();

@@ -78,6 +78,12 @@
       <span class="nav-label">Schools</span>
     </button>
     {% endif %}
+    {% if user.account_type == 'school_admin' %}
+    <button data-screen="schoolDashScreen" title="My school" aria-label="My school">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10l9-6 9 6M5 10v9h14v-9M9 19v-5h6v5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="nav-label">My school</span>
+    </button>
+    {% endif %}
     <button data-screen="dashboardScreen" title="Dashboard" aria-label="Dashboard">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
       <span class="nav-label">Dashboard</span>
@@ -1355,6 +1361,45 @@
     </div>
   </div>
 
+  <div class="screen" id="schoolDashScreen">
+    <style>
+      .sd-tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:0 0 16px; }
+      .sd-tile { background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:14px; }
+      .sd-tile strong { display:block; font-family:'Fraunces',serif; font-size:26px; color:var(--chalk); }
+      .sd-tile span { font-size:12.5px; color:var(--muted); }
+      .sd-card { background:var(--paper); border:1px solid var(--line); border-radius:16px; padding:18px; margin:0 0 16px; }
+      .sd-card h3 { margin:0 0 12px; font-size:16px; color:var(--chalk); }
+      .sd-invite { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+      .sd-invite input { flex:1 1 220px; min-width:0; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); font:inherit; font-size:13px; }
+      .sd-btn { border:1px solid var(--chalk); background:var(--chalk); color:#fff; border-radius:999px; padding:9px 16px; font:700 13px inherit; cursor:pointer; width:auto; white-space:nowrap; }
+      .sd-btn.ghost { background:transparent; color:var(--chalk); }
+      .sd-tools { display:flex; gap:10px; flex-wrap:wrap; margin:0 0 12px; }
+      .sd-tools input, .sd-tools select { padding:9px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); font:inherit; font-size:14px; flex:1 1 160px; min-width:0; }
+      .sd-table-wrap { overflow-x:auto; }
+      .sd-table { width:100%; border-collapse:collapse; font-size:14px; min-width:560px; }
+      .sd-table th { text-align:left; font-size:12px; color:var(--muted); font-weight:700; padding:8px 8px; border-bottom:1px solid var(--line); cursor:pointer; white-space:nowrap; }
+      .sd-table td { padding:10px 8px; border-bottom:1px solid var(--line); }
+      .sd-dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; }
+      .sd-active { background:#5c8d36; } .sd-quiet { background:#d9a62e; } .sd-inactive { background:#b3412b; }
+      .sd-score { font-weight:700; }
+      .sd-row { display:flex; justify-content:space-between; gap:10px; align-items:center; padding:10px 0; border-top:1px solid var(--line); font-size:14px; }
+      .sd-row:first-of-type { border-top:0; }
+      .sd-row small { color:var(--muted); display:block; }
+      .sd-note { color:var(--muted); font-size:14px; margin:0; }
+      @media (max-width:640px) { .sd-tiles { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    </style>
+    <header class="dashboard-hero">
+      <div>
+        <span class="dashboard-hero-eyebrow">SCHOOL ADMIN</span>
+        <h2 class="dash-title" id="sdName">Your school</h2>
+        <p id="sdWhere">See how your learners are doing.</p>
+      </div>
+      <div class="dashboard-hero-mark" aria-hidden="true"><span>🏫</span><small>Mentis</small></div>
+    </header>
+    <div id="sdError" class="sd-card" role="alert" hidden></div>
+    <div id="sdContent" aria-live="polite"><p class="sd-note">Loading your school…</p></div>
+  </div>
+
   <!-- ============ SCHOOLS SCREEN ============ -->
   <div class="screen" id="schoolsScreen">
     <div class="schools-page-heading">
@@ -1520,6 +1565,7 @@
      data-account-name="{{ profile_name|tojson|forceescape }}"
      data-study-timetable="{{ timetable|tojson|forceescape }}"
      data-learner-mode="{{ learner_mode|default(false)|tojson|forceescape }}"
+     data-start-screen="{{ start_screen|default('', true)|tojson|forceescape }}"
      data-payments-enabled="{{ payments_enabled|default(false)|tojson|forceescape }}"
      data-plan-confirmed="{{ plan_confirmed|default(false)|tojson|forceescape }}"
      data-referral-link="{{ referral_link|default('', true)|tojson|forceescape }}"></div>
