@@ -7,6 +7,7 @@ import secrets
 import smtplib
 import io
 import zipfile
+import functools
 import hashlib
 import warnings
 import threading
@@ -1934,12 +1935,12 @@ def home():
         # '?view=learner' lets them open the normal learner app when they want to.
         if (is_full_admin(current_user) or is_co_admin(current_user)) and request.args.get('view') != 'learner':
             return redirect(url_for('admin_dashboard'))
-        is_school_admin_user = getattr(current_user, 'account_type', None) == 'school_admin'
-        # A school admin runs a school; they do not have to set up a learning path first.
-        if not is_school_admin_user and not current_user.onboarding_completed:
+        # A school admin runs a school: they get the School portal, not the learner app.
+        if getattr(current_user, 'account_type', None) == 'school_admin' and managed_approved_school(current_user):
+            return redirect(url_for('school_portal'))
+        if not current_user.onboarding_completed:
             return redirect(url_for('onboarding', step='level'))
-        if (not is_school_admin_user and onboarding_subject_choices(current_user)
-                and not has_current_study_schedule(current_user)):
+        if onboarding_subject_choices(current_user) and not has_current_study_schedule(current_user):
             return redirect(url_for('study_timetable'))
         if not current_user.referral_code:
             current_user.referral_code = generate_referral_code()
@@ -1987,7 +1988,6 @@ def home():
             challenging_subjects=challenging_subjects_for_user(current_user),
             admin_directory=admin_directory,
             learner_mode=learner_mode,
-            start_screen='schoolDashScreen' if is_school_admin_user and managed_approved_school(current_user) else '',
             my_school=my_school,
             plan_confirmed=study_plan_confirmed(current_user),
             profile_name=current_user.display_name or default_display_name(current_user.email),
@@ -3686,13 +3686,65 @@ def managed_approved_school(user):
     return School.query.filter_by(admin_user_id=user.id, status='approved').order_by(School.id.asc()).first()
 
 
-@app.route('/api/school-dashboard')
-@login_required
-def api_school_dashboard():
-    school = managed_approved_school(current_user)
-    if school is None:
-        return jsonify({"error": "This page is for approved school admins."}), 403
+def school_admin_required(view):
+    """School portal APIs: only the admin of an approved school, and only for their own school."""
+    @functools.wraps(view)
+    @login_required
+    def wrapper(*args, **kwargs):
+        school = managed_approved_school(current_user)
+        if school is None:
+            return jsonify({"error": "This page is for approved school admins."}), 403
+        return view(school, *args, **kwargs)
+    return wrapper
 
+
+def school_learner_ids(school, status='approved'):
+    return [m.user_id for m in SchoolMembership.query.filter_by(school_id=school.id, status=status).all()]
+
+
+def collect_school_activity(user_ids, now):
+    """scores, last-active, per-day study seconds for these users (one query per table)."""
+    scores = {uid: [] for uid in user_ids}
+    last_active = {}
+    day_seconds = {uid: {} for uid in user_ids}
+    day_active = {}
+
+    def touch(uid, stamp):
+        if stamp is None:
+            return
+        if uid not in last_active or stamp > last_active[uid]:
+            last_active[uid] = stamp
+        day_active.setdefault(stamp.date(), set()).add(uid)
+
+    if not user_ids:
+        return scores, last_active, day_seconds, day_active
+    for row in PracticeResult.query.filter(PracticeResult.user_id.in_(user_ids)).all():
+        if row.total:
+            scores[row.user_id].append((row.subject, round(row.score * 100 / row.total), row.created_at, 'Practice'))
+        touch(row.user_id, row.created_at)
+    for row in ExamResult.query.filter(ExamResult.user_id.in_(user_ids)).all():
+        percent = row.percent
+        if percent is None and row.score is not None and row.total_marks:
+            percent = round(row.score * 100 / row.total_marks)
+        if row.subject and percent is not None:
+            scores[row.user_id].append((row.subject, percent, row.created_at, 'Exam paper'))
+        touch(row.user_id, row.created_at)
+    for row in StudySession.query.filter(
+        StudySession.user_id.in_(user_ids), StudySession.created_at >= now - timedelta(days=60)
+    ).all():
+        touch(row.user_id, row.created_at)
+        day = row.created_at.date()
+        day_seconds[row.user_id][day] = day_seconds[row.user_id].get(day, 0) + (row.duration_seconds or 0)
+    return scores, last_active, day_seconds, day_active
+
+
+def learner_grade(user):
+    return (user.campus_year if user.student_track == 'campus' else user.elementary_grade) or 'Level not set'
+
+
+@app.route('/api/school-dashboard')
+@school_admin_required
+def api_school_dashboard(school):
     memberships = SchoolMembership.query.filter_by(school_id=school.id).order_by(SchoolMembership.requested_at.asc()).all()
     users = {
         learner.id: learner
@@ -3701,53 +3753,140 @@ def api_school_dashboard():
     approved_ids = [m.user_id for m in memberships if m.status == 'approved' and m.user_id in users]
 
     now = datetime.now()
-    week_start = datetime.combine(now.date() - timedelta(days=6), datetime.min.time())
-    scores = {uid: [] for uid in approved_ids}
-    last_active = {}
-    week_seconds = {uid: 0 for uid in approved_ids}
-    if approved_ids:
-        def touch(uid, stamp):
-            if stamp is not None and (uid not in last_active or stamp > last_active[uid]):
-                last_active[uid] = stamp
-        for row in PracticeResult.query.filter(PracticeResult.user_id.in_(approved_ids)).all():
-            if row.total:
-                scores[row.user_id].append((row.subject, round(row.score * 100 / row.total)))
-            touch(row.user_id, row.created_at)
-        for row in ExamResult.query.filter(ExamResult.user_id.in_(approved_ids)).all():
-            percent = row.percent
-            if percent is None and row.score is not None and row.total_marks:
-                percent = round(row.score * 100 / row.total_marks)
-            if row.subject and percent is not None:
-                scores[row.user_id].append((row.subject, percent))
-            touch(row.user_id, row.created_at)
-        for row in StudySession.query.filter(StudySession.user_id.in_(approved_ids), StudySession.created_at >= now - timedelta(days=60)).all():
-            touch(row.user_id, row.created_at)
-            if row.created_at >= week_start:
-                week_seconds[row.user_id] += row.duration_seconds or 0
-        stats = {s.user_id: s for s in UserStats.query.filter(UserStats.user_id.in_(approved_ids)).all()}
-    else:
-        stats = {}
+    today = now.date()
+    scores, last_active, day_seconds, day_active = collect_school_activity(approved_ids, now)
+    stats = {s.user_id: s for s in UserStats.query.filter(UserStats.user_id.in_(approved_ids)).all()} if approved_ids else {}
+    days = [today - timedelta(days=offset) for offset in range(6, -1, -1)]
 
     learners = []
     for uid in approved_ids:
         learner = users[uid]
-        grade = learner.campus_year if learner.student_track == 'campus' else learner.elementary_grade
         learners.append({
-            'id': uid, 'name': learner.display_name or 'Learner', 'grade': grade or 'Level not set',
-            'scores': scores[uid], 'week_minutes': round(week_seconds[uid] / 60),
-            'last_active': last_active.get(uid), 'streak': (stats.get(uid).streak if stats.get(uid) and stats.get(uid).streak else 0),
+            'id': uid, 'name': learner.display_name or 'Learner', 'grade': learner_grade(learner),
+            'scores': [(subject, percent) for subject, percent, _, _ in scores[uid]],
+            'week_minutes': round(sum(day_seconds[uid].get(day, 0) for day in days) / 60),
+            'last_active': last_active.get(uid),
+            'streak': stats[uid].streak if uid in stats and stats[uid].streak else 0,
         })
     summary = summarize_school(learners, now)
     summary['pending'] = [serialize_school_membership(m, users[m.user_id]) for m in memberships
                           if m.status == 'pending' and m.user_id in users]
     summary['tiles']['pending'] = len(summary['pending'])
+    summary['daily'] = [{
+        'label': day.strftime('%a'), 'date': day.isoformat(),
+        'active': len(day_active.get(day, set()) & set(approved_ids)),
+        'minutes': round(sum(day_seconds[uid].get(day, 0) for uid in approved_ids) / 60),
+    } for day in days]
+    by_grade = {}
+    for row in summary['learners']:
+        entry = by_grade.setdefault(row['grade'], {'grade': row['grade'], 'learners': 0, 'scores': []})
+        entry['learners'] += 1
+        if row['average'] is not None:
+            entry['scores'].append(row['average'])
+    summary['grades'] = sorted((
+        {'grade': g['grade'], 'learners': g['learners'],
+         'average': round(sum(g['scores']) / len(g['scores'])) if g['scores'] else None}
+        for g in by_grade.values()), key=lambda g: g['grade'])
+    ranked = [row for row in summary['learners'] if row['average'] is not None]
+    summary['top'] = sorted(ranked, key=lambda r: (-r['average'], r['name'].lower()))[:5]
+    summary['attention'] = sorted(
+        (row for row in summary['learners'] if row['activity'] == 'inactive' or (row['average'] is not None and row['average'] < 50)),
+        key=lambda r: (r['average'] if r['average'] is not None else 101, r['name'].lower()))[:8]
+    admin_name = current_user.display_name or 'School admin'
     summary['school'] = {
-        'id': school.id, 'name': school.name, 'county': school.county, 'town': school.town,
+        'id': school.id, 'name': school.name, 'county': school.county, 'town': school.town or '',
+        'address': school.address or '', 'phone': school.contact_phone or '', 'email': school.official_email,
+        'type': school.school_type or '', 'registrationNumber': school.registration_number or '',
+        'description': school.description or '', 'approvedOn': school.reviewed_at.date().isoformat() if school.reviewed_at else None,
         'joinLink': f"{YOUR_DOMAIN}/signup?kind=join&school={school.id}",
     }
+    summary['admin'] = {'name': admin_name, 'email': current_user.email}
     response = jsonify(summary)
     response.headers['Cache-Control'] = 'private, no-store, max-age=0'
     return response
+
+
+@app.route('/api/school-dashboard/learner/<int:user_id>')
+@school_admin_required
+def api_school_learner(school, user_id):
+    membership = SchoolMembership.query.filter_by(school_id=school.id, user_id=user_id, status='approved').first_or_404()
+    learner = db.session.get(User, membership.user_id)
+    now = datetime.now()
+    today = now.date()
+    scores, last_active, day_seconds, _ = collect_school_activity([user_id], now)
+    rows = sorted(scores[user_id], key=lambda item: item[2] or datetime.min)
+    by_subject = {}
+    for subject, percent, _, _ in rows:
+        by_subject.setdefault(subject, []).append(percent)
+    stats = db.session.get(UserStats, user_id)
+    last = last_active.get(user_id)
+    response = jsonify({
+        'id': user_id, 'name': learner.display_name or 'Learner', 'grade': learner_grade(learner),
+        'membershipId': membership.id,
+        'joined': membership.reviewed_at.date().isoformat() if membership.reviewed_at else None,
+        'streak': stats.streak if stats and stats.streak else 0,
+        'questionsAsked': stats.total if stats and stats.total else 0,
+        'lastActive': last.isoformat() if last else None,
+        'subjects': sorted(({'subject': s, 'average': round(sum(v) / len(v)), 'attempts': len(v)}
+                            for s, v in by_subject.items()), key=lambda item: (-item['average'], item['subject'])),
+        'recent': [{'subject': s, 'percent': p, 'kind': k, 'date': d.isoformat() if d else None}
+                   for s, p, d, k in reversed(rows[-8:])],
+        'days': [{'label': (today - timedelta(days=o)).strftime('%a'),
+                  'minutes': round(day_seconds[user_id].get(today - timedelta(days=o), 0) / 60)} for o in range(6, -1, -1)],
+    })
+    response.headers['Cache-Control'] = 'private, no-store, max-age=0'
+    return response
+
+
+@app.route('/api/school-dashboard/learner/<int:user_id>/remove', methods=['POST'])
+@school_admin_required
+def api_school_remove_learner(school, user_id):
+    membership = SchoolMembership.query.filter_by(school_id=school.id, user_id=user_id, status='approved').first_or_404()
+    membership.status = 'removed'
+    membership.reviewed_at = datetime.now()
+    membership.reviewed_by_id = current_user.id
+    learner = db.session.get(User, user_id)
+    if learner is not None and learner.school_id == school.id:
+        learner.school_id = None
+    db.session.commit()
+    return jsonify({"message": "Learner removed from your school."})
+
+
+@app.route('/api/school-dashboard/profile', methods=['POST'])
+@school_admin_required
+def api_school_profile(school):
+    data = request.get_json(silent=True) or {}
+    limits = {'town': 80, 'address': 200, 'phone': 30, 'description': 500}
+    cleaned = {}
+    for key, limit in limits.items():
+        value = data.get(key, '')
+        if not isinstance(value, str) or len(value.strip()) > limit:
+            return jsonify({"error": f"{key.capitalize()} is too long."}), 400
+        cleaned[key] = value.strip()
+    email = data.get('email', school.official_email)
+    if not isinstance(email, str) or len(email.strip()) > 150 or not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email.strip()):
+        return jsonify({"error": "Enter a valid school email address."}), 400
+    school.town = cleaned['town'] or None
+    school.address = cleaned['address'] or None
+    school.contact_phone = cleaned['phone'] or None
+    school.description = cleaned['description'] or None
+    school.official_email = email.strip().lower()
+    name = data.get('adminName')
+    if isinstance(name, str) and 1 <= len(name.strip()) <= 40:
+        current_user.display_name = name.strip()
+    db.session.commit()
+    return jsonify({"message": "Saved."})
+
+
+@app.route('/school')
+@login_required
+def school_portal():
+    school = managed_approved_school(current_user)
+    if school is None:
+        return redirect(url_for('home'))
+    return render_template('school/portal.html', brand='Mentis', school_name=school.name,
+                           admin_name=current_user.display_name or 'School admin',
+                           today=datetime.now().strftime('%A, %d %B %Y'))
 
 
 @app.route('/api/learning-progress')

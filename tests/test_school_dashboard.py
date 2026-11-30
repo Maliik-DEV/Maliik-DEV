@@ -31,3 +31,13 @@ class SchoolSummaryTests(unittest.TestCase):
         s = summarize_school([], datetime(2026, 11, 30))
         self.assertEqual(s["tiles"]["learners"], 0)
         self.assertIsNone(s["tiles"]["average"])
+
+
+class PortalRouteTests(unittest.TestCase):
+    def test_routes_exist_and_are_guarded(self):
+        from app import app as flask_app
+        client = flask_app.test_client()
+        for url in ('/school', '/api/school-dashboard', '/api/school-dashboard/learner/1'):
+            self.assertIn(client.get(url).status_code, (302, 401), url)
+        for url in ('/api/school-dashboard/profile', '/api/school-dashboard/learner/1/remove'):
+            self.assertIn(client.post(url, json={}).status_code, (302, 401), url)
