@@ -16,6 +16,7 @@
 <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 {%- if name == 'overview' %}<rect x="3" y="3" width="7" height="9" rx="1.6"/><rect x="14" y="3" width="7" height="5" rx="1.6"/><rect x="14" y="12" width="7" height="9" rx="1.6"/><rect x="3" y="16" width="7" height="5" rx="1.6"/>
 {%- elif name == 'learners' %}<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>
+{%- elif name == 'classes' %}<path d="M3 7l9-4 9 4-9 4-9-4zM7 9.5V14c0 1.2 2.2 2.5 5 2.5s5-1.3 5-2.5V9.5M21 7v6"/>
 {%- elif name == 'requests' %}<path d="M15 19a6 6 0 0 0-12 0M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6"/>
 {%- elif name == 'insights' %}<path d="M3 17l5-5 4 4 8-9M15 7h5v5"/>
 {%- elif name == 'settings' %}<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>
@@ -33,6 +34,7 @@
     <nav class="nav" id="nav">
       <a href="#overview" data-go="overview">{{ ico('overview') }}<span>Overview</span></a>
       <a href="#learners" data-go="learners">{{ ico('learners') }}<span>Learners</span></a>
+      <a href="#classes" data-go="classes">{{ ico('classes') }}<span>Classes</span></a>
       <a href="#requests" data-go="requests">{{ ico('requests') }}<span>Requests</span><em class="count" id="reqCount" hidden></em></a>
       <a href="#insights" data-go="insights">{{ ico('insights') }}<span>Insights</span></a>
       <a href="#settings" data-go="settings">{{ ico('settings') }}<span>Settings</span></a>

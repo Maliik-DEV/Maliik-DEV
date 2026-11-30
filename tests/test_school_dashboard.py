@@ -41,3 +41,25 @@ class PortalRouteTests(unittest.TestCase):
             self.assertIn(client.get(url).status_code, (302, 401), url)
         for url in ('/api/school-dashboard/profile', '/api/school-dashboard/learner/1/remove'):
             self.assertIn(client.post(url, json={}).status_code, (302, 401), url)
+
+
+class ClassTests(unittest.TestCase):
+    def test_class_name_has_grade_and_optional_stream(self):
+        from app import SchoolClass
+        self.assertEqual(SchoolClass(grade="Grade 8", stream="A").name, "Grade 8 A")
+        self.assertEqual(SchoolClass(grade="Grade 9", stream=None).name, "Grade 9")
+
+    def test_class_grades_are_grades_only(self):
+        from app import SCHOOL_CLASS_GRADES
+        self.assertTrue(all(g.startswith("Grade ") for g in SCHOOL_CLASS_GRADES))
+
+    def test_summary_keeps_class_id(self):
+        s = summarize_school([{"id": 1, "name": "A", "grade": "Grade 8", "class_id": 5, "scores": [], "week_minutes": 0,
+                               "last_active": None, "streak": 0}], datetime(2026, 11, 30))
+        self.assertEqual(s["learners"][0]["classId"], 5)
+
+    def test_new_routes_guarded(self):
+        from app import app as flask_app
+        client = flask_app.test_client()
+        for url in ('/api/school-dashboard/classes', '/api/school-dashboard/classes/1/delete', '/api/school-dashboard/assign'):
+            self.assertIn(client.post(url, json={}).status_code, (302, 401), url)

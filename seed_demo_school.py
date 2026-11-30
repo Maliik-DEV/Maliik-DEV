@@ -37,6 +37,9 @@ def remove():
         a.PracticeResult.query.filter(a.PracticeResult.user_id.in_(ids)).delete(synchronize_session=False)
         a.StudySession.query.filter(a.StudySession.user_id.in_(ids)).delete(synchronize_session=False)
         a.SchoolMembership.query.filter(a.SchoolMembership.user_id.in_(ids)).delete(synchronize_session=False)
+        school_ids = [x.id for x in a.School.query.filter(a.School.admin_user_id.in_(ids)).all()]
+        if school_ids:
+            a.SchoolClass.query.filter(a.SchoolClass.school_id.in_(school_ids)).delete(synchronize_session=False)
         a.School.query.filter(a.School.admin_user_id.in_(ids)).delete(synchronize_session=False)
         a.UserStats.query.filter(a.UserStats.user_id.in_(ids)).delete(synchronize_session=False)
         for u in users:
@@ -59,11 +62,16 @@ def create():
                       admin_user_id=admin.id, status='approved')
     a.db.session.add(school)
     a.db.session.commit()
+    classes = {g: a.SchoolClass(school_id=school.id, grade=g, stream=st) for g, st in (('Grade 7', 'A'), ('Grade 8', 'A'), ('Grade 8', 'B'), ('Grade 9', None))}
+    for school_class in classes.values():
+        a.db.session.add(school_class)
+    a.db.session.commit()
     now = datetime.now()
     for index, (name, grade, scores, days) in enumerate(LEARNERS):
         u = make_user(f'demo.learner{index}{DOMAIN}', name, grade)
         u.school_id = school.id
-        a.db.session.add(a.SchoolMembership(school_id=school.id, user_id=u.id, status='approved'))
+        class_id = classes[grade].id if grade in classes and index != 2 else None
+        a.db.session.add(a.SchoolMembership(school_id=school.id, user_id=u.id, status='approved', class_id=class_id))
         for n, (subject, right) in enumerate(scores):
             a.db.session.add(a.PracticeResult(user_id=u.id, subject=subject, score=right, total=5,
                                               created_at=now - timedelta(days=(days or 0) + n),

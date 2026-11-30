@@ -775,11 +775,29 @@ class School(db.Model):
     )
 
 
+class SchoolClass(db.Model):
+    """A class inside a school, e.g. grade 'Grade 8' with stream 'A' -> 'Grade 8 A'."""
+    id = db.Column(db.Integer, primary_key=True)
+    school_id = db.Column(db.Integer, db.ForeignKey('school.id'), nullable=False)
+    grade = db.Column(db.String(20), nullable=False)
+    stream = db.Column(db.String(20), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.now)
+
+    __table_args__ = (
+        db.UniqueConstraint('school_id', 'grade', 'stream', name='uq_school_class'),
+    )
+
+    @property
+    def name(self):
+        return f"{self.grade} {self.stream}".strip() if self.stream else self.grade
+
+
 class SchoolMembership(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     school_id = db.Column(db.Integer, db.ForeignKey('school.id'), nullable=False)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     status = db.Column(db.String(20), nullable=False, default='pending')
+    class_id = db.Column(db.Integer, db.ForeignKey('school_class.id'), nullable=True)
     requested_at = db.Column(db.DateTime, nullable=False, default=datetime.now)
     reviewed_at = db.Column(db.DateTime, nullable=True)
     reviewed_by_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
@@ -3645,6 +3663,7 @@ def summarize_school(learners, now):
             'id': learner['id'],
             'name': learner['name'],
             'grade': learner['grade'],
+            'classId': learner.get('class_id'),
             'average': round(sum(percent for _, percent in scores) / len(scores)) if scores else None,
             'attempts': len(scores),
             'weekMinutes': int(learner.get('week_minutes') or 0),
@@ -3748,12 +3767,14 @@ def api_school_dashboard(school):
     scores, last_active, day_seconds, day_active = collect_school_activity(approved_ids, now)
     stats = {s.user_id: s for s in UserStats.query.filter(UserStats.user_id.in_(approved_ids)).all()} if approved_ids else {}
     days = [today - timedelta(days=offset) for offset in range(6, -1, -1)]
+    class_of = {m.user_id: m.class_id for m in memberships if m.status == 'approved'}
 
     learners = []
     for uid in approved_ids:
         learner = users[uid]
         learners.append({
             'id': uid, 'name': learner.display_name or 'Learner', 'grade': learner_grade(learner),
+            'class_id': class_of.get(uid),
             'scores': [(subject, percent) for subject, percent, _, _ in scores[uid]],
             'week_minutes': round(sum(day_seconds[uid].get(day, 0) for day in days) / 60),
             'last_active': last_active.get(uid),
@@ -3778,6 +3799,19 @@ def api_school_dashboard(school):
         {'grade': g['grade'], 'learners': g['learners'],
          'average': round(sum(g['scores']) / len(g['scores'])) if g['scores'] else None}
         for g in by_grade.values()), key=lambda g: g['grade'])
+    school_classes = SchoolClass.query.filter_by(school_id=school.id).order_by(SchoolClass.grade, SchoolClass.stream).all()
+    class_rows = []
+    for school_class in school_classes:
+        members = [row for row in summary['learners'] if row['classId'] == school_class.id]
+        averaged = [row['average'] for row in members if row['average'] is not None]
+        class_rows.append({
+            'id': school_class.id, 'name': school_class.name, 'grade': school_class.grade, 'stream': school_class.stream or '',
+            'learners': len(members), 'active': sum(1 for row in members if row['activity'] != 'inactive'),
+            'average': round(sum(averaged) / len(averaged)) if averaged else None,
+        })
+    summary['classes'] = class_rows
+    summary['unassigned'] = sum(1 for row in summary['learners'] if not row['classId'])
+    summary['classGrades'] = SCHOOL_CLASS_GRADES
     ranked = [row for row in summary['learners'] if row['average'] is not None]
     summary['top'] = sorted(ranked, key=lambda r: (-r['average'], r['name'].lower()))[:5]
     summary['attention'] = sorted(
@@ -3813,6 +3847,7 @@ def api_school_learner(school, user_id):
     response = jsonify({
         'id': user_id, 'name': learner.display_name or 'Learner', 'grade': learner_grade(learner),
         'membershipId': membership.id,
+        'classId': membership.class_id,
         'joined': membership.reviewed_at.date().isoformat() if membership.reviewed_at else None,
         'streak': stats.streak if stats and stats.streak else 0,
         'questionsAsked': stats.total if stats and stats.total else 0,
@@ -3833,6 +3868,7 @@ def api_school_learner(school, user_id):
 def api_school_remove_learner(school, user_id):
     membership = SchoolMembership.query.filter_by(school_id=school.id, user_id=user_id, status='approved').first_or_404()
     membership.status = 'removed'
+    membership.class_id = None
     membership.reviewed_at = datetime.now()
     membership.reviewed_by_id = current_user.id
     learner = db.session.get(User, user_id)
@@ -3840,6 +3876,62 @@ def api_school_remove_learner(school, user_id):
         learner.school_id = None
     db.session.commit()
     return jsonify({"message": "Learner removed from your school."})
+
+
+SCHOOL_CLASS_GRADES = [f'Grade {n}' for n in range(1, 13)]
+
+
+@app.route('/api/school-dashboard/classes', methods=['POST'])
+@school_admin_required
+def api_school_class_create(school):
+    data = request.get_json(silent=True) or {}
+    grade = data.get('grade')
+    stream = (data.get('stream') or '').strip() if isinstance(data.get('stream'), str) else ''
+    if grade not in SCHOOL_CLASS_GRADES:
+        return jsonify({"error": "Choose a grade."}), 400
+    if len(stream) > 20:
+        return jsonify({"error": "Keep the class letter or name under 20 characters."}), 400
+    exists = SchoolClass.query.filter(
+        SchoolClass.school_id == school.id, SchoolClass.grade == grade,
+        func.lower(func.coalesce(SchoolClass.stream, '')) == stream.lower(),
+    ).first()
+    if exists:
+        return jsonify({"error": f"{exists.name} already exists."}), 409
+    if SchoolClass.query.filter_by(school_id=school.id).count() >= 60:
+        return jsonify({"error": "You have reached the limit of 60 classes."}), 400
+    school_class = SchoolClass(school_id=school.id, grade=grade, stream=stream or None)
+    db.session.add(school_class)
+    db.session.commit()
+    return jsonify({"message": f"{school_class.name} added.", "id": school_class.id}), 201
+
+
+@app.route('/api/school-dashboard/classes/<int:class_id>/delete', methods=['POST'])
+@school_admin_required
+def api_school_class_delete(school, class_id):
+    school_class = SchoolClass.query.filter_by(id=class_id, school_id=school.id).first_or_404()
+    SchoolMembership.query.filter_by(school_id=school.id, class_id=school_class.id).update({'class_id': None})
+    db.session.delete(school_class)
+    db.session.commit()
+    return jsonify({"message": "Class deleted. Its learners are now unassigned."})
+
+
+@app.route('/api/school-dashboard/assign', methods=['POST'])
+@school_admin_required
+def api_school_assign(school):
+    data = request.get_json(silent=True) or {}
+    user_ids = data.get('userIds')
+    class_id = data.get('classId')
+    if not isinstance(user_ids, list) or not user_ids or len(user_ids) > 500 or not all(isinstance(x, int) for x in user_ids):
+        return jsonify({"error": "Choose at least one learner."}), 400
+    if class_id is not None:
+        if not isinstance(class_id, int) or not SchoolClass.query.filter_by(id=class_id, school_id=school.id).first():
+            return jsonify({"error": "That class does not exist."}), 400
+    updated = SchoolMembership.query.filter(
+        SchoolMembership.school_id == school.id, SchoolMembership.status == 'approved',
+        SchoolMembership.user_id.in_(user_ids),
+    ).update({'class_id': class_id}, synchronize_session=False)
+    db.session.commit()
+    return jsonify({"message": f"{updated} learner{'s' if updated != 1 else ''} updated.", "updated": updated})
 
 
 @app.route('/api/school-dashboard/profile', methods=['POST'])
@@ -5964,6 +6056,11 @@ def ensure_database_schema():
                         f'ALTER TABLE "school" ADD COLUMN "badge_data" {binary_type}'
                     ))
                 db.session.commit()
+            if 'school_membership' in inspector.get_table_names():
+                membership_columns = {column['name'] for column in inspector.get_columns('school_membership')}
+                if 'class_id' not in membership_columns:
+                    db.session.execute(text('ALTER TABLE "school_membership" ADD COLUMN "class_id" INTEGER'))
+                    db.session.commit()
             if 'user_stats' in inspector.get_table_names():
                 stats_columns = {column['name'] for column in inspector.get_columns('user_stats')}
                 if 'freezes_available' not in stats_columns:

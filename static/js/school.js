@@ -2,13 +2,15 @@
   'use strict';
   const view = document.getElementById('view');
   const titles = {
-    overview: ['Overview', null], learners: ['Learners', 'Everyone enrolled at your school'],
+    overview: ['Overview', null], learners: ['Learners', 'Everyone enrolled at your school'], classes: ['Classes', 'Organise learners into classes'],
     requests: ['Requests', 'Learners asking to join your school'], insights: ['Insights', 'How your school is performing'],
     settings: ['Settings', 'Your school and your account'],
   };
   const todayText = document.getElementById('pageSub').textContent;
   let data = null, page = 'overview', loading = null;
-  const sort = { key: 'name', dir: 1 }, filt = { q: '', grade: '', activity: '' };
+  const sort = { key: 'name', dir: 1 }, filt = { q: '', grade: '', activity: '', cls: '' };
+  const picked = new Set();
+  const className = id => { const c = data.classes.find(x => x.id === id); return c ? c.name : ''; };
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const tone = p => p >= 70 ? 'good' : p >= 50 ? 'okc' : 'bad';
@@ -61,9 +63,9 @@
   }
   function filtered() {
     const q = filt.q.trim().toLowerCase();
-    const rows = data.learners.filter(r => (!q || r.name.toLowerCase().includes(q)) && (!filt.grade || r.grade === filt.grade) && (!filt.activity || r.activity === filt.activity));
+    const rows = data.learners.filter(r => (!q || r.name.toLowerCase().includes(q)) && (!filt.grade || r.grade === filt.grade) && (!filt.activity || r.activity === filt.activity) && (!filt.cls || (filt.cls === 'none' ? !r.classId : String(r.classId) === filt.cls)));
     rows.sort((a, b) => {
-      let x = a[sort.key], y = b[sort.key];
+      let x = sort.key === 'className' ? className(a.classId) : a[sort.key], y = sort.key === 'className' ? className(b.classId) : b[sort.key];
       if (typeof x === 'string') { x = x.toLowerCase(); y = y.toLowerCase(); }
       if (x == null) x = -1; if (y == null) y = -1;
       return (x < y ? -1 : x > y ? 1 : 0) * sort.dir;
@@ -72,9 +74,14 @@
   }
   function tableRows() {
     const rows = filtered();
-    return rows.length ? rows.map(r => `<tr data-open="${r.id}"><td class="nm">${esc(r.name)}</td><td>${esc(r.grade)}</td>
+    return rows.length ? rows.map(r => `<tr data-open="${r.id}"><td><input type="checkbox" class="pk" data-id="${r.id}" ${picked.has(r.id) ? 'checked' : ''} aria-label="Select ${esc(r.name)}"></td><td class="nm">${esc(r.name)}</td><td>${esc(r.grade)}</td><td>${r.classId ? esc(className(r.classId)) : '<span class="muted">–</span>'}</td>
       <td>${r.average === null ? '–' : `<b>${r.average}%</b>`}</td><td>${r.attempts}</td><td>${r.weekMinutes} min</td><td><span class="dot d-${r.activity}"></span>${when(r)}</td></tr>`).join('')
-      : `<tr><td colspan="6" class="muted" style="text-align:center;padding:26px">No learners match.</td></tr>`;
+      : `<tr><td colspan="8" class="muted" style="text-align:center;padding:26px">No learners match.</td></tr>`;
+  }
+  function bulkBar() {
+    if (!picked.size) return '';
+    return `<div class="bulk"><b>${picked.size} selected</b><select id="bulkClass" aria-label="Move to class"><option value="">Choose a class…</option>${data.classes.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}<option value="none">No class</option></select>
+      <button class="btn sm" id="bulkGo">Move</button><button class="btn ghost sm" id="bulkClear">Clear</button></div>`;
   }
   function learners() {
     if (!data.learners.length) return `<div class="card">${empty('No learners yet', 'Learners find your school by name when they sign up. Approve them under Requests.', '<p><a class="btn" href="#requests">Go to Requests</a></p>')}</div>`;
@@ -82,10 +89,26 @@
     const th = (k, l) => `<th data-sort="${k}" class="${sort.key === k ? 'sorted' + (sort.dir === 1 ? ' asc' : '') : ''}">${l}</th>`;
     return `<div class="card"><div class="tools"><input id="fq" type="search" placeholder="Search by name" value="${esc(filt.q)}" aria-label="Search learners">
       <select id="fg" aria-label="Grade"><option value="">All grades</option>${grades.map(g => `<option ${filt.grade === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>
+      <select id="fc" aria-label="Class"><option value="">All classes</option>${data.classes.map(c => `<option value="${c.id}" ${filt.cls === String(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="none" ${filt.cls === 'none' ? 'selected' : ''}>No class</option></select>
       <select id="fa" aria-label="Activity"><option value="">Any activity</option><option value="active" ${filt.activity === 'active' ? 'selected' : ''}>Active</option><option value="quiet" ${filt.activity === 'quiet' ? 'selected' : ''}>Quiet (3+ days)</option><option value="inactive" ${filt.activity === 'inactive' ? 'selected' : ''}>Inactive (7+ days)</option></select>
       <button class="btn ghost" id="csv">Download CSV</button></div>
-      <div class="twrap"><table><thead><tr>${th('name', 'Name')}${th('grade', 'Grade')}${th('average', 'Average')}${th('attempts', 'Scores')}${th('weekMinutes', 'This week')}${th('daysInactive', 'Last active')}</tr></thead><tbody id="tb">${tableRows()}</tbody></table></div>
+      <div id="bulk">${bulkBar()}</div>
+      <div class="twrap"><table><thead><tr><th style="cursor:default"><input type="checkbox" id="pkAll" aria-label="Select all shown"></th>${th('name', 'Name')}${th('grade', 'Grade')}${th('className', 'Class')}${th('average', 'Average')}${th('attempts', 'Scores')}${th('weekMinutes', 'This week')}${th('daysInactive', 'Last active')}</tr></thead><tbody id="tb">${tableRows()}</tbody></table></div>
       <p class="legend"><span class="dot d-active"></span>active &nbsp; <span class="dot d-quiet"></span>quiet 3+ days &nbsp; <span class="dot d-inactive"></span>inactive 7+ days or never. Click a learner to see their details.</p></div>`;
+  }
+  function classesPage() {
+    const opts = data.classGrades.map(g => `<option>${esc(g)}</option>`).join('');
+    const cards = data.classes.length ? `<div class="cgrid">${data.classes.map(c => `<div class="card cclass"><div><h3 style="margin:0">${esc(c.name)}</h3>
+      <p class="muted" style="margin:2px 0 12px">${c.learners} ${c.learners === 1 ? 'learner' : 'learners'} · ${c.active} active this week</p>
+      ${c.average === null ? '<p class="muted" style="margin:0 0 12px">No scores yet</p>' : `<div class="bar"><span class="${tone(c.average)}" style="width:${c.average}%"></span></div><p style="margin:6px 0 12px"><b>${c.average}%</b> <span class="muted">class average</span></p>`}</div>
+      <div class="acts"><button class="btn ghost sm" data-viewclass="${c.id}">View learners</button><button class="btn danger sm" data-delclass="${c.id}" data-name="${esc(c.name)}">Delete</button></div></div>`).join('')}</div>`
+      : `<div class="card">${empty('No classes yet', 'Add your first class above, for example Grade 8 A.')}</div>`;
+    return `<form class="card" id="classForm" style="margin-bottom:16px"><h3>Add a class</h3>
+      <div class="cform"><div class="field"><label for="cGrade">Grade</label><select id="cGrade" required>${opts}</select></div>
+      <div class="field"><label for="cStream">Class letter or name <span class="muted">(optional)</span></label><input id="cStream" maxlength="20" placeholder="e.g. A, East, Blue"></div>
+      <div class="field"><label>&nbsp;</label><button class="btn" type="submit">Add class</button></div></div></form>
+      ${cards}
+      ${data.unassigned && data.classes.length ? `<div class="card" style="margin-top:16px"><b>${data.unassigned}</b> ${data.unassigned === 1 ? 'learner has' : 'learners have'} no class yet. <a href="#learners" id="goUnassigned">Assign them →</a></div>` : ''}`;
   }
   function requests() {
     const how = `<div class="card" style="margin-top:16px"><h3>How learners join</h3><ol class="steps"><li>The learner signs up on Mentis and chooses <b>Join a school</b>.</li><li>They search for <b>${esc(data.school.name)}</b> and pick it.</li><li>You see their request here and approve it.</li><li>They then appear under Learners and you can follow their progress.</li></ol></div>`;
@@ -98,9 +121,11 @@
     const grades = data.grades.some(g => g.average !== null) ? bars(data.grades, 'grade', 'average', g => g.learners + (g.learners === 1 ? ' learner' : ' learners')) : empty('No scores yet', 'Grade averages will appear here.');
     const top = data.top.length ? data.top.map((r, n) => `<div class="row"><div><b>${n + 1}. ${esc(r.name)}</b><small>${esc(r.grade)}</small></div><span class="pill">${r.average}%</span></div>`).join('') : empty('Nobody yet', 'Top performers will show here.');
     const help = data.needsHelp.length ? data.needsHelp.map(n => `<div class="row"><div><b>${esc(n)}</b><small>Averaging under 50%</small></div></div>`).join('') : empty('Great news', 'No learner is averaging under 50%.');
+    const cls = data.classes.some(c => c.average !== null) ? bars(data.classes, 'name', 'average', c => c.learners + (c.learners === 1 ? ' learner' : ' learners')) : empty('No class scores yet', 'Create classes and assign learners to compare them.');
     const weak = data.subjects.length && data.subjects[0].average < 70 ? `<p class="muted" style="margin:10px 0 0">Weakest subject: <b>${esc(data.subjects[0].subject)}</b> (${data.subjects[0].average}%). Consider a revision push.</p>` : '';
     const peak = Math.max(1, ...data.daily.map(d => d.minutes));
     return `<div class="grid g2"><div class="card"><h3>Average by subject</h3>${subj}${weak}</div><div class="card"><h3>Average by grade</h3>${grades}</div></div>
+      <div class="card" style="margin-bottom:16px"><h3>Average by class</h3>${cls}</div>
       <div class="card" style="margin-bottom:16px"><h3>Study time, last 7 days <small>${mins(data.tiles.weekMinutes)} in total</small></h3>
         <div class="chart">${data.daily.map(d => `<div class="col"><em>${d.minutes || ''}</em><i style="height:${Math.round(d.minutes / peak * 80)}%"></i></div>`).join('')}</div>
         <div class="axis">${data.daily.map(d => `<span>${d.label}</span>`).join('')}</div></div>
@@ -135,10 +160,15 @@
       const last = d.lastActive ? new Date(d.lastActive).toLocaleDateString() : 'Not yet';
       body.innerHTML = `<h2>${esc(d.name)}</h2><p class="sub">${esc(d.grade)}${d.joined ? ' · joined ' + esc(d.joined) : ''}</p>
         <div class="mini"><div><b>${d.streak}</b><span>Day streak</span></div><div><b>${d.questionsAsked}</b><span>Questions asked</span></div><div><b style="font-size:15px;padding-top:4px">${esc(last)}</b><span>Last active</span></div></div>
+        <h4>Class</h4><div class="tools" style="margin:0"><select id="dClass" aria-label="Class" style="flex:1"><option value="">No class</option>${data.classes.map(c => `<option value="${c.id}" ${d.classId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select><button class="btn sm" id="dClassSave">Save</button></div>
         <h4>Study time, last 7 days</h4><div class="chart" style="height:110px">${d.days.map(x => `<div class="col"><em>${x.minutes || ''}</em><i style="height:${Math.round(x.minutes / peak * 78)}%"></i></div>`).join('')}</div><div class="axis">${d.days.map(x => `<span>${x.label}</span>`).join('')}</div>
         <h4>Average by subject</h4>${d.subjects.length ? bars(d.subjects, 'subject', 'average', i => i.attempts + ' attempts') : '<p class="muted">No scores yet.</p>'}
         <h4>Recent scores</h4>${d.recent.length ? d.recent.map(r => `<div class="row"><div>${esc(r.subject)}<small>${esc(r.kind)}${r.date ? ' · ' + new Date(r.date).toLocaleDateString() : ''}</small></div><span class="pill">${r.percent}%</span></div>`).join('') : '<p class="muted">Nothing yet.</p>'}
         <p style="margin-top:22px"><button class="btn danger sm" id="removeL" data-id="${d.id}">Remove from school</button></p>`;
+      document.getElementById('dClassSave').addEventListener('click', async () => {
+        const v = document.getElementById('dClass').value;
+        try { await api('/api/school-dashboard/assign', { userIds: [d.id], classId: v ? parseInt(v, 10) : null }); toast('Class updated.'); await load(); } catch (err) { toast(err.message, true); }
+      });
       document.getElementById('removeL').addEventListener('click', async e => {
         if (!confirm('Remove ' + d.name + ' from your school? They keep their own account.')) return;
         try { await api('/api/school-dashboard/learner/' + d.id + '/remove', {}); closeDrawer(); toast('Learner removed.'); await load(); } catch (err) { toast(err.message, true); }
@@ -149,8 +179,8 @@
 
   /* ---------- wiring ---------- */
   function csv() {
-    const lines = [['Name', 'Grade', 'Average %', 'Scores', 'Minutes this week', 'Last active']];
-    filtered().forEach(r => lines.push([r.name, r.grade, r.average === null ? '' : r.average, r.attempts, r.weekMinutes, when(r)]));
+    const lines = [['Name', 'Grade', 'Class', 'Average %', 'Scores', 'Minutes this week', 'Last active']];
+    filtered().forEach(r => lines.push([r.name, r.grade, className(r.classId), r.average === null ? '' : r.average, r.attempts, r.weekMinutes, when(r)]));
     const text = lines.map(l => l.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
     a.download = data.school.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '-learners.csv'; document.body.appendChild(a); a.click(); a.remove();
@@ -172,15 +202,55 @@
     });
     const fq = document.getElementById('fq');
     if (fq) {
-      const refresh = () => { document.getElementById('tb').innerHTML = tableRows(); view.querySelectorAll('#tb [data-open]').forEach(el => el.addEventListener('click', () => openLearner(el.dataset.open))); };
+      const refresh = () => {
+        document.getElementById('tb').innerHTML = tableRows();
+        view.querySelectorAll('#tb [data-open]').forEach(el => el.addEventListener('click', () => openLearner(el.dataset.open)));
+        bindPicks();
+      };
+      const bindPicks = () => {
+        view.querySelectorAll('.pk').forEach(box => {
+          box.addEventListener('click', e => e.stopPropagation());
+          box.addEventListener('change', () => { const id = parseInt(box.dataset.id, 10); box.checked ? picked.add(id) : picked.delete(id); drawBulk(); });
+        });
+      };
+      const drawBulk = () => {
+        document.getElementById('bulk').innerHTML = bulkBar();
+        const go = document.getElementById('bulkGo');
+        if (go) {
+          go.addEventListener('click', async () => {
+            const v = document.getElementById('bulkClass').value;
+            if (!v) { toast('Choose a class first.', true); return; }
+            go.disabled = true;
+            try { await api('/api/school-dashboard/assign', { userIds: [...picked], classId: v === 'none' ? null : parseInt(v, 10) }); picked.clear(); toast('Learners moved.'); await load(); }
+            catch (err) { toast(err.message, true); go.disabled = false; }
+          });
+          document.getElementById('bulkClear').addEventListener('click', () => { picked.clear(); refresh(); drawBulk(); });
+        }
+      };
+      bindPicks(); drawBulk();
+      document.getElementById('pkAll').addEventListener('change', e => { filtered().forEach(r => e.target.checked ? picked.add(r.id) : picked.delete(r.id)); refresh(); drawBulk(); });
+      document.getElementById('fc').addEventListener('change', e => { filt.cls = e.target.value; refresh(); });
       fq.addEventListener('input', e => { filt.q = e.target.value; refresh(); });
       document.getElementById('fg').addEventListener('change', e => { filt.grade = e.target.value; refresh(); });
       document.getElementById('fa').addEventListener('change', e => { filt.activity = e.target.value; refresh(); });
       document.getElementById('csv').addEventListener('click', csv);
       view.querySelectorAll('th[data-sort]').forEach(th => th.addEventListener('click', () => {
-        const k = th.dataset.sort; sort.dir = sort.key === k ? -sort.dir : (['name', 'grade', 'daysInactive'].includes(k) ? 1 : -1); sort.key = k; show();
+        const k = th.dataset.sort; sort.dir = sort.key === k ? -sort.dir : (['name', 'grade', 'className', 'daysInactive'].includes(k) ? 1 : -1); sort.key = k; show();
       }));
     }
+    const cf = document.getElementById('classForm');
+    if (cf) cf.addEventListener('submit', async e => {
+      e.preventDefault();
+      try { await api('/api/school-dashboard/classes', { grade: cGrade.value, stream: cStream.value }); toast('Class added.'); await load(); }
+      catch (err) { toast(err.message, true); }
+    });
+    view.querySelectorAll('[data-viewclass]').forEach(b => b.addEventListener('click', () => { filt.cls = b.dataset.viewclass; location.hash = 'learners'; }));
+    view.querySelectorAll('[data-delclass]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('Delete ' + b.dataset.name + '? Its learners stay in the school but lose this class.')) return;
+      try { await api('/api/school-dashboard/classes/' + b.dataset.delclass + '/delete', {}); toast('Class deleted.'); await load(); } catch (err) { toast(err.message, true); }
+    }));
+    const un = document.getElementById('goUnassigned');
+    if (un) un.addEventListener('click', () => { filt.cls = 'none'; });
     const pf = document.getElementById('profileForm');
     if (pf) pf.addEventListener('submit', async e => {
       e.preventDefault();
@@ -194,7 +264,7 @@
       catch (err) { toast(err.message, true); }
     });
   }
-  const sections = { overview, learners, requests, insights, settings };
+  const sections = { overview, learners, classes: classesPage, requests, insights, settings };
   function show() {
     if (!data) return;
     const [title, sub] = titles[page];
