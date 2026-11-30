@@ -4,7 +4,7 @@
   const titles = {
     overview: ['Overview', null], learners: ['Learners', 'Everyone enrolled at your school'],
     requests: ['Requests', 'Learners asking to join your school'], insights: ['Insights', 'How your school is performing'],
-    invite: ['Invite learners', 'Bring your learners onto Mentis'], settings: ['Settings', 'Your school and your account'],
+    settings: ['Settings', 'Your school and your account'],
   };
   const todayText = document.getElementById('pageSub').textContent;
   let data = null, page = 'overview', loading = null;
@@ -44,8 +44,8 @@
     const req = t.pending ? `<div class="card" style="margin-bottom:16px"><h3>Waiting for your approval <small>${t.pending}</small></h3>${data.pending.slice(0, 3).map(reqRow).join('')}
       ${t.pending > 3 ? '<p style="margin:10px 0 0"><a href="#requests">See all requests →</a></p>' : ''}</div>` : '';
     return `<section class="card hello"><h2>Welcome back, ${esc(first)}</h2>
-      <p>${t.learners ? `${t.activeThisWeek} of ${t.learners} learners studied in the last 7 days.` : 'No learners yet. Share your invite link to bring them in.'}</p>
-      <div class="btns"><a class="btn light" href="#invite">Invite learners</a><a class="btn outline-light" href="#learners">View learners</a></div></section>
+      <p>${t.learners ? `${t.activeThisWeek} of ${t.learners} learners studied in the last 7 days.` : 'No learners yet. Learners find your school by name when they sign up, and you approve them here.'}</p>
+      <div class="btns"><a class="btn light" href="#requests">Review requests</a><a class="btn outline-light" href="#learners">View learners</a></div></section>
       <div class="grid g4">
         <div class="card stat"><div class="k">Learners</div><div class="v">${t.learners}</div><div class="d">enrolled</div></div>
         <div class="card stat"><div class="k">Class average</div><div class="v">${t.average === null ? '–' : t.average + '%'}</div><div class="d">practice and exam scores</div></div>
@@ -77,7 +77,7 @@
       : `<tr><td colspan="6" class="muted" style="text-align:center;padding:26px">No learners match.</td></tr>`;
   }
   function learners() {
-    if (!data.learners.length) return `<div class="card">${empty('No learners yet', 'Share your invite link and approve the requests as they arrive.', '<p><a class="btn" href="#invite">Get invite link</a></p>')}</div>`;
+    if (!data.learners.length) return `<div class="card">${empty('No learners yet', 'Learners find your school by name when they sign up. Approve them under Requests.', '<p><a class="btn" href="#requests">Go to Requests</a></p>')}</div>`;
     const grades = [...new Set(data.learners.map(r => r.grade))].sort();
     const th = (k, l) => `<th data-sort="${k}" class="${sort.key === k ? 'sorted' + (sort.dir === 1 ? ' asc' : '') : ''}">${l}</th>`;
     return `<div class="card"><div class="tools"><input id="fq" type="search" placeholder="Search by name" value="${esc(filt.q)}" aria-label="Search learners">
@@ -88,9 +88,10 @@
       <p class="legend"><span class="dot d-active"></span>active &nbsp; <span class="dot d-quiet"></span>quiet 3+ days &nbsp; <span class="dot d-inactive"></span>inactive 7+ days or never. Click a learner to see their details.</p></div>`;
   }
   function requests() {
+    const how = `<div class="card" style="margin-top:16px"><h3>How learners join</h3><ol class="steps"><li>The learner signs up on Mentis and chooses <b>Join a school</b>.</li><li>They search for <b>${esc(data.school.name)}</b> and pick it.</li><li>You see their request here and approve it.</li><li>They then appear under Learners and you can follow their progress.</li></ol></div>`;
     return `<div class="card"><h3>Join requests <small>${data.pending.length}</small></h3>${data.pending.length ? data.pending.map(reqRow).join('')
       + (data.pending.length > 1 ? '<p style="margin:14px 0 0"><button class="btn" id="approveAll">Approve all</button></p>' : '')
-      : empty('No requests right now', 'When a learner picks your school at signup, they appear here for approval.')}</div>`;
+      : empty('No requests right now', 'When a learner picks your school at signup, they appear here for approval.')}</div>${how}`;
   }
   function insights() {
     const subj = data.subjects.length ? bars(data.subjects.slice().reverse(), 'subject', 'average', i => i.attempts + (i.attempts === 1 ? ' score' : ' scores')) : empty('No scores yet', 'Subject results appear once learners finish practice rounds or exam papers.');
@@ -104,17 +105,6 @@
         <div class="chart">${data.daily.map(d => `<div class="col"><em>${d.minutes || ''}</em><i style="height:${Math.round(d.minutes / peak * 80)}%"></i></div>`).join('')}</div>
         <div class="axis">${data.daily.map(d => `<span>${d.label}</span>`).join('')}</div></div>
       <div class="grid g2"><div class="card"><h3>Top performers</h3>${top}</div><div class="card"><h3>Needs extra help</h3>${help}</div></div>`;
-  }
-  function invite() {
-    const s = data.school;
-    const text = `Join ${s.name} on Mentis. Free AI tutoring for your lessons, and your teachers can follow your progress.\nSign up here: ${s.joinLink}`;
-    return `<div class="card" style="margin-bottom:16px"><h3>Your invite link</h3>
-      <p class="muted" style="margin-top:-6px">It opens signup with ${esc(s.name)} already chosen. You approve each learner under Requests.</p>
-      <div class="linkbox"><input id="lnk" readonly value="${esc(s.joinLink)}" aria-label="Invite link"><button class="btn" id="copy">Copy link</button></div></div>
-      <div class="grid g2"><div class="card"><h3>Message to send</h3><div class="msgbox" id="msg">${esc(text)}</div>
-        <p style="margin:14px 0 0;display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost" id="copyMsg">Copy message</button>
-        <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">Share on WhatsApp</a></p></div>
-      <div class="card"><h3>How it works</h3><ol class="steps"><li>Learners open your link and create an account.</li><li>They choose their class and subjects.</li><li>You get a request here and approve them.</li><li>They appear in Learners, and you see their progress.</li></ol></div></div>`;
   }
   function settings() {
     const s = data.school;
@@ -191,10 +181,6 @@
         const k = th.dataset.sort; sort.dir = sort.key === k ? -sort.dir : (['name', 'grade', 'daysInactive'].includes(k) ? 1 : -1); sort.key = k; show();
       }));
     }
-    const copy = (id, src) => { const b = document.getElementById(id); if (b) b.addEventListener('click', async () => {
-      const text = document.getElementById(src).value || document.getElementById(src).textContent;
-      try { await navigator.clipboard.writeText(text); toast('Copied.'); } catch (_) { toast('Press Ctrl+C to copy.', true); } }); };
-    copy('copy', 'lnk'); copy('copyMsg', 'msg');
     const pf = document.getElementById('profileForm');
     if (pf) pf.addEventListener('submit', async e => {
       e.preventDefault();
@@ -208,7 +194,7 @@
       catch (err) { toast(err.message, true); }
     });
   }
-  const sections = { overview, learners, requests, insights, invite, settings };
+  const sections = { overview, learners, requests, insights, settings };
   function show() {
     if (!data) return;
     const [title, sub] = titles[page];

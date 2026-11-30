@@ -1102,15 +1102,6 @@ def build_system_prompt(subject, level, grade_form=None):
         DIAGRAM_INSTRUCTIONS
     )
 
-@app.route('/api/public/schools/<int:school_id>')
-@limiter.limit("40 per minute")
-def api_public_school_one(school_id):
-    row = School.query.filter_by(id=school_id, status='approved').first()
-    if row is None:
-        return jsonify({'school': None}), 404
-    return jsonify({'school': {'id': row.id, 'name': row.name, 'county': row.county, 'town': row.town or ''}})
-
-
 @app.route('/api/public/schools')
 @limiter.limit("40 per minute")
 def api_public_school_search():
@@ -3798,7 +3789,6 @@ def api_school_dashboard(school):
         'address': school.address or '', 'phone': school.contact_phone or '', 'email': school.official_email,
         'type': school.school_type or '', 'registrationNumber': school.registration_number or '',
         'description': school.description or '', 'approvedOn': school.reviewed_at.date().isoformat() if school.reviewed_at else None,
-        'joinLink': f"{YOUR_DOMAIN}/signup?kind=join&school={school.id}",
     }
     summary['admin'] = {'name': admin_name, 'email': current_user.email}
     response = jsonify(summary)
