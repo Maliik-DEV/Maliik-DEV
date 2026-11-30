@@ -175,6 +175,7 @@
     screens.forEach(s => s.classList.toggle('active', s.id === id));
     [...mainNav.children].forEach(b => b.classList.toggle('active', b.dataset.screen === id));
     if (id === 'dashboardScreen') renderDashboard();
+    if (id === 'performanceScreen') renderPerformance();
     if (id === 'schoolsScreen') renderSchools();
     if (id === 'leaderboardScreen') renderLeaderboard();
   }
@@ -1814,6 +1815,192 @@
       }
     } catch (_) {}
   });
+
+  /* ---------------- Quick Practice (5 questions) ---------------- */
+  const practiceModal = document.getElementById('practiceModal');
+  const practiceBody = document.getElementById('practiceBody');
+  const practiceBar = document.getElementById('practiceBar');
+  let practice = null;
+
+  function practiceSetBar(done, total) { practiceBar.style.width = `${Math.round(done / total * 100)}%`; }
+  function practiceClose() { practiceModal.hidden = true; practice = null; }
+  function practiceMessage(text, retry) {
+    practiceBody.innerHTML = `<div class="practice-state">${escapeHtml(text)}</div>`
+      + (retry ? '<button type="button" class="practice-primary" id="practiceRetry">Try again</button>' : '')
+      + '<button type="button" class="practice-ghost" id="practiceDismiss">Close</button>';
+    const again = document.getElementById('practiceRetry');
+    if (again) again.addEventListener('click', startPractice);
+    document.getElementById('practiceDismiss').addEventListener('click', practiceClose);
+  }
+
+  async function startPractice() {
+    practiceModal.hidden = false;
+    practiceSetBar(0, 5);
+    practiceMessage('Writing your 5 questions…', false);
+    practiceBody.querySelector('#practiceDismiss').hidden = true;
+    const topicState = (typeof teachState !== 'undefined' && teachState && teachState.topics) ? teachState.topics[teachState.topicIndex] : '';
+    const topic = typeof topicState === 'string' ? topicState : (topicState && topicState.name) || '';
+    const context = conversationHistory.slice(-4).map(m => `${m.role}: ${String(m.content || '').slice(0, 220)}`).join('\n');
+    try {
+      const response = await fetch('/api/quick-practice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subject: currentSubject, level: currentLevel, gradeForm: currentGradeForm, topic, context }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not start practice.');
+      practice = { questions: data.questions, token: data.token, index: 0, answers: [], picked: false };
+      showPracticeQuestion();
+    } catch (error) {
+      practiceMessage(error.message, true);
+    }
+  }
+
+  function showPracticeQuestion() {
+    const q = practice.questions[practice.index];
+    const total = practice.questions.length;
+    practiceSetBar(practice.index, total);
+    practiceBody.innerHTML = `
+      <p class="practice-state" style="padding:0 0 8px;text-align:left;font-size:13px">Question ${practice.index + 1} of ${total} · ${escapeHtml(currentSubject)}</p>
+      <p class="practice-q" id="practiceQ"></p>
+      <div id="practiceOpts"></div>
+      <div id="practiceFeedback"></div>`;
+    const qEl = document.getElementById('practiceQ');
+    qEl.textContent = q.question;
+    renderMath(qEl);
+    const opts = document.getElementById('practiceOpts');
+    ['A', 'B', 'C', 'D'].forEach(letter => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'practice-opt';
+      button.dataset.letter = letter;
+      button.innerHTML = `<b>${letter}</b><span></span>`;
+      button.lastChild.textContent = q.options[letter];
+      renderMath(button.lastChild);
+      button.addEventListener('click', () => answerPractice(letter));
+      opts.appendChild(button);
+    });
+    practice.picked = false;
+  }
+
+  function answerPractice(letter) {
+    if (practice.picked) return;
+    practice.picked = true;
+    const q = practice.questions[practice.index];
+    practice.answers.push(letter);
+    document.querySelectorAll('#practiceOpts .practice-opt').forEach(btn => {
+      btn.disabled = true;
+      if (btn.dataset.letter === q.correct_option) btn.classList.add('right');
+      else if (btn.dataset.letter === letter) btn.classList.add('wrong');
+    });
+    const last = practice.index === practice.questions.length - 1;
+    const right = letter === q.correct_option;
+    const feedback = document.getElementById('practiceFeedback');
+    feedback.innerHTML = `<div class="practice-why"><strong>${right ? 'Correct ✓' : `Not quite. The answer is ${q.correct_option}.`}</strong><br><span id="practiceWhy"></span></div>
+      <button type="button" class="practice-primary" id="practiceNext">${last ? 'See my score' : 'Next question →'}</button>`;
+    const why = document.getElementById('practiceWhy');
+    why.textContent = q.explanation;
+    renderMath(why);
+    document.getElementById('practiceNext').addEventListener('click', () => {
+      if (last) finishPractice(); else { practice.index += 1; showPracticeQuestion(); }
+    });
+    document.getElementById('practiceNext').focus();
+  }
+
+  async function finishPractice() {
+    practiceSetBar(5, 5);
+    practiceBody.innerHTML = '<div class="practice-state">Saving your score…</div>';
+    try {
+      const response = await fetch('/api/quick-practice/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: practice.token, answers: practice.answers }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not save your score.');
+      practiceBody.innerHTML = `<div class="practice-score"><strong>${data.score}/${data.total}</strong><span>${data.percent}% · ${escapeHtml(data.message)}</span></div>
+        <button type="button" class="practice-primary" id="practiceAgain">Practice again</button>
+        <button type="button" class="practice-ghost" id="practicePerf">See my performance</button>
+        <button type="button" class="practice-ghost" id="practiceDone">Back to chat</button>`;
+      document.getElementById('practiceAgain').addEventListener('click', startPractice);
+      document.getElementById('practiceDone').addEventListener('click', practiceClose);
+      document.getElementById('practicePerf').addEventListener('click', () => { practiceClose(); showScreen('performanceScreen'); });
+    } catch (error) {
+      practiceMessage(error.message, false);
+    }
+  }
+
+  const practiceMenuBtn = document.getElementById('practiceBtn');
+  if (practiceMenuBtn) practiceMenuBtn.addEventListener('click', () => { closeToolsMenu(); startPractice(); });
+  document.getElementById('practiceClose').addEventListener('click', practiceClose);
+  practiceModal.addEventListener('click', event => { if (event.target === practiceModal) practiceClose(); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !practiceModal.hidden) practiceClose(); });
+
+  /* ---------------- Performance page ---------------- */
+  let perfRequestId = 0;
+  function perfTone(percent) { return percent >= 70 ? 'perf-good' : percent >= 50 ? 'perf-ok' : 'perf-low'; }
+  function perfMinutes(total) {
+    return total >= 60 ? `${Math.floor(total / 60)} hr ${total % 60} min` : `${total} min`;
+  }
+
+  async function renderPerformance() {
+    const requestId = ++perfRequestId;
+    const box = document.getElementById('perfContent');
+    const error = document.getElementById('perfError');
+    error.hidden = true;
+    try {
+      const response = await fetch('/api/performance', { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not load your performance.');
+      if (requestId !== perfRequestId) return;
+
+      const tiles = `<div class="perf-tiles">
+        <div class="perf-tile"><strong>${data.average === null ? '–' : data.average + '%'}</strong><span>Average score</span></div>
+        <div class="perf-tile"><strong>${data.assessments}</strong><span>${data.assessments === 1 ? 'Quiz or paper' : 'Quizzes and papers'}</span></div>
+        <div class="perf-tile"><strong>${data.streak}</strong><span>Day streak</span></div>
+        <div class="perf-tile"><strong>${perfMinutes(data.studyWeekMinutes)}</strong><span>Studied this week</span></div>
+      </div>`;
+
+      const known = new Map(data.subjects.map(item => [item.subject, item]));
+      const rows = data.subjects.slice();
+      (data.subjectsTaken || []).forEach(name => { if (!known.has(name)) rows.push({ subject: name, attempts: 0 }); });
+      const subjectsCard = `<section class="perf-card"><h3>Scores by subject</h3>${rows.length ? rows.map(item => item.attempts
+        ? `<div class="perf-row"><div>${escapeHtml(item.subject)}<small>${item.attempts} ${item.attempts === 1 ? 'attempt' : 'attempts'} · best ${item.best}% · latest ${item.latest}%</small></div>
+             <div class="perf-bar" role="img" aria-label="${item.average}% average"><span class="${perfTone(item.average)}" style="width:${item.average}%"></span></div><strong>${item.average}%</strong></div>`
+        : `<div class="perf-row"><div>${escapeHtml(item.subject)}<small>No practice yet</small></div><div class="perf-bar"></div><span>–</span></div>`).join('')
+        : '<p class="perf-note" style="margin:0">Nothing yet.</p>'}</section>`;
+
+      const trendCard = data.trend.length
+        ? `<section class="perf-card"><h3>Your last ${data.trend.length} ${data.trend.length === 1 ? 'score' : 'scores'}</h3>
+            <div class="perf-chart">${data.trend.map(item => `<div class="perf-col" title="${escapeHtml(item.subject)} · ${escapeHtml(item.kind)} · ${new Date(item.date).toLocaleDateString()}"><em>${item.percent}%</em><i class="${perfTone(item.percent)}" style="height:${Math.max(4, item.percent * 0.9)}%"></i></div>`).join('')}</div>
+            <div class="perf-axis">${data.trend.map(item => `<span>${escapeHtml(item.subject.slice(0, 4))}</span>`).join('')}</div></section>`
+        : `<div class="perf-note">No scores yet. Open any subject, tap <strong>+</strong> in the message box, then <strong>Practice 5 questions</strong>.</div>`;
+
+      const goal = data.dailyGoalMinutes || 0;
+      const peak = Math.max(goal, ...data.studyDays.map(day => day.minutes), 1);
+      const goalTop = goal ? `<div class="perf-goal-line" style="bottom:${Math.round(goal / peak * 100 * 0.82)}%" title="Daily goal ${goal} min"></div>` : '';
+      const studyCard = `<section class="perf-card"><h3>Study time, last 7 days</h3>
+        <div class="perf-chart">${goalTop}${data.studyDays.map(day => `<div class="perf-col" title="${day.minutes} min"><em>${day.minutes ? day.minutes : ''}</em><i style="height:${Math.max(day.minutes ? 4 : 0, Math.round(day.minutes / peak * 82))}%;${day.goalMet ? 'background:#5c8d36' : ''}"></i></div>`).join('')}</div>
+        <div class="perf-axis">${data.studyDays.map(day => `<span>${day.label}</span>`).join('')}</div>
+        <p class="perf-note" style="margin:12px 0 0">${goal ? `Dashed line = your ${goal} min daily goal. You met it on ${data.goalDaysMet} of 7 days.` : 'Set a daily study time on the Dashboard to see your goal here.'}</p></section>`;
+
+      const insightsCard = `<section class="perf-card"><h3>What to do next</h3>${data.insights.length ? data.insights.map(item =>
+        `<div class="perf-insight"><span>${escapeHtml(item.text)}</span><button type="button" class="perf-btn" data-perf-subject="${escapeHtml(item.subject)}">${item.kind === 'focus' ? 'Practise' : 'Keep it up'}</button></div>`).join('')
+        : '<p class="perf-note" style="margin:0">Finish a couple of practice rounds and tips will appear here.</p>'}
+        <p class="perf-note" style="margin:12px 0 0">Topics taught: ${data.topicsTaught} · Topics mastered: ${data.topicsMastered} · Questions asked: ${data.questionsAsked}</p></section>`;
+
+      box.innerHTML = tiles + subjectsCard + trendCard + studyCard + insightsCard;
+      box.querySelectorAll('[data-perf-subject]').forEach(btn => btn.addEventListener('click', () => {
+        showScreen('homeScreen');
+        openSubjectChat(btn.dataset.perfSubject);
+      }));
+    } catch (err) {
+      if (requestId !== perfRequestId) return;
+      error.textContent = `${err.message} Open this tab again to retry.`;
+      error.hidden = false;
+      box.innerHTML = '';
+    }
+  }
 
   function escapeHtml(str) {
     return str
